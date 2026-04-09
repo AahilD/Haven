@@ -73,10 +73,12 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
 
     // Hilt
     implementation(libs.hilt.android)
+    implementation(libs.hilt.navigation.compose)
     ksp(libs.hilt.compiler)
 
     // Room
@@ -99,9 +101,12 @@ dependencies {
     // Security
     implementation(libs.security.crypto)
 
+    // Coroutines
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.coroutines.play.services)
+
     // Location
     implementation(libs.play.services.location)
-    implementation(libs.kotlinx.coroutines.play.services)
 
     // LLM
     implementation(libs.mediapipe.genai)

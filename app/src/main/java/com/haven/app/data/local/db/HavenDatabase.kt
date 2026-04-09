@@ -10,7 +10,7 @@ import com.haven.app.data.local.db.entity.StockEntity
 @Database(
     entities = [StockEntity::class, NewsTopicEntity::class],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class HavenDatabase : RoomDatabase() {
     abstract fun stocksDao(): StocksDao

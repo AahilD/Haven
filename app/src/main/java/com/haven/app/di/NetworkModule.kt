@@ -2,6 +2,7 @@ package com.haven.app.di
 
 import com.haven.app.data.remote.stocks.StocksApi
 import com.haven.app.data.remote.weather.WeatherApi
+import com.haven.app.util.ApiConstants
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import dagger.Module
@@ -31,7 +32,7 @@ object NetworkModule {
     @Named("weather")
     fun provideWeatherRetrofit(okHttp: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
-            .baseUrl("https://api.openweathermap.org/data/2.5/")
+            .baseUrl(ApiConstants.WEATHER_BASE_URL)
             .client(okHttp)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
@@ -41,7 +42,7 @@ object NetworkModule {
     @Named("stocks")
     fun provideStocksRetrofit(okHttp: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
-            .baseUrl("https://api.massive.io/")
+            .baseUrl(ApiConstants.STOCKS_BASE_URL)
             .client(okHttp)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
