@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.haven.app.ui.cards.CardSize
+import com.haven.app.ui.cards.CardType
 import com.haven.app.ui.theme.ThemeChoice
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -34,5 +36,17 @@ class HavenPreferences @Inject constructor(
 
     suspend fun saveLlmProvider(providerName: String) {
         context.dataStore.edit { it[LLM_PROVIDER_KEY] = providerName }
+    }
+
+    // Card sizes — keyed by CardType name
+    private fun cardSizeKey(type: CardType) = stringPreferencesKey("card_size_${type.name}")
+
+    fun cardSizeFlow(type: CardType, default: CardSize = CardSize.SMALL): Flow<CardSize> =
+        context.dataStore.data.map {
+            CardSize.valueOf(it[cardSizeKey(type)] ?: default.name)
+        }
+
+    suspend fun saveCardSize(type: CardType, size: CardSize) {
+        context.dataStore.edit { it[cardSizeKey(type)] = size.name }
     }
 }

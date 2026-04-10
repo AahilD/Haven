@@ -1,5 +1,6 @@
 package com.haven.app.di
 
+import com.haven.app.BuildConfig
 import com.haven.app.data.remote.stocks.StocksApi
 import com.haven.app.data.remote.weather.WeatherApi
 import com.haven.app.util.ApiConstants
@@ -30,7 +31,20 @@ object NetworkModule {
     @Provides
     @Singleton
     @Named("weather")
-    fun provideWeatherRetrofit(okHttp: OkHttpClient, moshi: Moshi): Retrofit =
+    fun provideWeatherOkHttp(): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val original = chain.request()
+            val url = original.url.newBuilder()
+                .addQueryParameter("appid", BuildConfig.WEATHER_API_KEY)
+                .build()
+            chain.proceed(original.newBuilder().url(url).build())
+        }
+        .build()
+
+    @Provides
+    @Singleton
+    @Named("weather")
+    fun provideWeatherRetrofit(@Named("weather") okHttp: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
             .baseUrl(ApiConstants.WEATHER_BASE_URL)
             .client(okHttp)
