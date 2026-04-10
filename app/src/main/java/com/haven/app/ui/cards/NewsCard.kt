@@ -3,31 +3,41 @@ package com.haven.app.ui.cards
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haven.app.data.model.NewsArticle
+import com.haven.app.ui.dashboard.NewsUiState
 import java.text.SimpleDateFormat
 import java.util.Locale
 
 @Composable
 fun NewsCard(
-    articles: List<NewsArticle>,
+    state: NewsUiState,
     size: CardSize,
-    onResize: (CardSize) -> Unit
+    onResize: (CardSize) -> Unit,
+    onRetry: () -> Unit
 ) {
     Surface(
         modifier = Modifier
@@ -38,12 +48,55 @@ fun NewsCard(
         tonalElevation = 2.dp
     ) {
         Column {
-            when (size) {
-                CardSize.SMALL  -> NewsSmall(articles)
-                CardSize.MEDIUM -> NewsMedium(articles)
-                CardSize.LARGE  -> NewsLarge(articles)
+            when (state) {
+                is NewsUiState.Loading -> NewsLoading()
+                is NewsUiState.Error   -> NewsError(state.message, onRetry)
+                is NewsUiState.Success -> when (size) {
+                    CardSize.SMALL  -> NewsSmall(state.articles)
+                    CardSize.MEDIUM -> NewsMedium(state.articles)
+                    CardSize.LARGE  -> NewsLarge(state.articles)
+                }
             }
             ResizeHandle(currentSize = size, onResize = onResize)
+        }
+    }
+}
+
+// ── States ────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun NewsLoading() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(80.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun NewsError(message: String, onRetry: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = "News unavailable",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onRetry) {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = "Retry",
+                tint = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
@@ -62,7 +115,7 @@ private fun NewsSmall(articles: List<NewsArticle>) {
         Spacer(Modifier.height(8.dp))
         if (articles.isEmpty()) {
             Text(
-                text = "No articles. Follow topics in Settings.",
+                text = "No articles found.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -97,7 +150,7 @@ private fun NewsMedium(articles: List<NewsArticle>) {
         Spacer(Modifier.height(10.dp))
         if (articles.isEmpty()) {
             Text(
-                text = "No articles. Follow topics in Settings.",
+                text = "No articles found.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -155,7 +208,7 @@ private fun NewsLarge(articles: List<NewsArticle>) {
         Spacer(Modifier.height(10.dp))
         if (articles.isEmpty()) {
             Text(
-                text = "No articles. Follow topics in Settings.",
+                text = "No articles found.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

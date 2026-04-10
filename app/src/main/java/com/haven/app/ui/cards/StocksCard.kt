@@ -151,14 +151,17 @@ private fun StockChip(stock: Stock) {
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "$${String.format("%.2f", stock.price)}",
+            text = if (stock.price != null) "$${String.format("%.2f", stock.price)}" else "--",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "${if (stock.changePercent >= 0) "+" else ""}${String.format("%.2f", stock.changePercent)}%",
+            text = if (stock.changePercent != null)
+                "${if (stock.changePercent >= 0) "+" else ""}${String.format("%.2f", stock.changePercent)}%"
+            else "--",
             style = MaterialTheme.typography.labelSmall,
-            color = changeColor(stock.changePercent)
+            color = if (stock.changePercent != null) changeColor(stock.changePercent)
+                    else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -194,15 +197,18 @@ private fun StockRow(stock: Stock, showChart: Boolean = false) {
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = "$${String.format("%.2f", stock.price)}",
+                text = if (stock.price != null) "$${String.format("%.2f", stock.price)}" else "--",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "${if (stock.changePercent >= 0) "+" else ""}${String.format("%.2f", stock.changePercent)}%",
+                text = if (stock.changePercent != null)
+                    "${if (stock.changePercent >= 0) "+" else ""}${String.format("%.2f", stock.changePercent)}%"
+                else "--",
                 style = MaterialTheme.typography.labelSmall,
-                color = changeColor(stock.changePercent)
+                color = if (stock.changePercent != null) changeColor(stock.changePercent)
+                        else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

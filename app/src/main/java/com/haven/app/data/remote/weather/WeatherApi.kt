@@ -10,6 +10,12 @@ interface WeatherApi {
         @Query("lon") lon: Double,
         @Query("units") units: String = "metric"
     ): WeatherResponse
+
+    @GET("weather")
+    suspend fun getCurrentWeatherByCity(
+        @Query("q") city: String,
+        @Query("units") units: String = "metric"
+    ): WeatherResponse
 }
 
 data class WeatherResponse(

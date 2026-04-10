@@ -38,6 +38,34 @@ class HavenPreferences @Inject constructor(
         context.dataStore.edit { it[LLM_PROVIDER_KEY] = providerName }
     }
 
+    private val WEATHER_UNITS_KEY    = stringPreferencesKey("weather_units")
+    private val WEATHER_LOCATION_KEY = stringPreferencesKey("weather_location_mode") // "gps" | "manual"
+    private val WEATHER_CITY_KEY     = stringPreferencesKey("weather_city")
+
+    val weatherUnitsFlow: Flow<String> = context.dataStore.data.map {
+        it[WEATHER_UNITS_KEY] ?: "metric"
+    }
+
+    suspend fun saveWeatherUnits(units: String) {
+        context.dataStore.edit { it[WEATHER_UNITS_KEY] = units }
+    }
+
+    val weatherLocationModeFlow: Flow<String> = context.dataStore.data.map {
+        it[WEATHER_LOCATION_KEY] ?: "gps"
+    }
+
+    suspend fun saveWeatherLocationMode(mode: String) {
+        context.dataStore.edit { it[WEATHER_LOCATION_KEY] = mode }
+    }
+
+    val weatherCityFlow: Flow<String> = context.dataStore.data.map {
+        it[WEATHER_CITY_KEY] ?: ""
+    }
+
+    suspend fun saveWeatherCity(city: String) {
+        context.dataStore.edit { it[WEATHER_CITY_KEY] = city }
+    }
+
     // Card sizes — keyed by CardType name
     private fun cardSizeKey(type: CardType) = stringPreferencesKey("card_size_${type.name}")
 

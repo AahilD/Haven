@@ -1,16 +1,599 @@
 package com.haven.app.ui.settings
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haven.app.ui.theme.ThemeChoice
+import com.haven.app.util.Keys
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
+    val theme                by viewModel.theme.collectAsStateWithLifecycle()
+    val llmProvider          by viewModel.llmProvider.collectAsStateWithLifecycle()
+    val weatherUnits         by viewModel.weatherUnits.collectAsStateWithLifecycle()
+    val weatherLocationMode  by viewModel.weatherLocationMode.collectAsStateWithLifecycle()
+    val weatherCity          by viewModel.weatherCity.collectAsStateWithLifecycle()
+    val stocks       by viewModel.stocks.collectAsStateWithLifecycle()
+    val newsTopics   by viewModel.newsTopics.collectAsStateWithLifecycle()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+
+            // ── Appearance ────────────────────────────────────────────────────
+            SectionHeader("Appearance")
+            SectionCard {
+                SettingLabel("Theme")
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeChoice.entries.forEach { choice ->
+                        FilterChip(
+                            selected = theme == choice,
+                            onClick = { viewModel.setTheme(choice) },
+                            label = {
+                                Text(
+                                    when (choice) {
+                                        ThemeChoice.LIGHT        -> "Light"
+                                        ThemeChoice.DARK         -> "Dark"
+                                        ThemeChoice.SYSTEM       -> "System"
+                                        ThemeChoice.MATERIAL_YOU -> "Material You"
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── Weather ───────────────────────────────────────────────────────
+            SectionHeader("Weather")
+            SectionCard {
+                SettingLabel("Units")
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = weatherUnits == "metric",
+                        onClick = { viewModel.setWeatherUnits("metric") }
+                    )
+                    Text(
+                        "Celsius (°C)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(end = 16.dp)
+                    )
+                    RadioButton(
+                        selected = weatherUnits == "imperial",
+                        onClick = { viewModel.setWeatherUnits("imperial") }
+                    )
+                    Text("Fahrenheit (°F)", style = MaterialTheme.typography.bodyMedium)
+                }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(12.dp))
+
+                SettingLabel("Location")
+                Spacer(Modifier.height(4.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = weatherLocationMode == "gps",
+                        onClick = { viewModel.setWeatherLocationMode("gps") }
+                    )
+                    Column {
+                        Text("Use device location", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Requires location permission",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = weatherLocationMode == "manual",
+                        onClick = { viewModel.setWeatherLocationMode("manual") }
+                    )
+                    Text("Enter city manually", style = MaterialTheme.typography.bodyMedium)
+                }
+
+                if (weatherLocationMode == "manual") {
+                    Spacer(Modifier.height(8.dp))
+                    var cityInput by remember { mutableStateOf(weatherCity) }
+                    OutlinedTextField(
+                        value = cityInput,
+                        onValueChange = { cityInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("City") },
+                        placeholder = { Text("e.g. London, Tokyo, New York") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            viewModel.setWeatherCity(cityInput)
+                        })
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Button(
+                        onClick = { viewModel.setWeatherCity(cityInput) },
+                        enabled = cityInput.isNotBlank()
+                    ) {
+                        Text("Save City")
+                    }
+                    if (weatherCity.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Currently set to: $weatherCity",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── Stocks ────────────────────────────────────────────────────────
+            SectionHeader("Stocks")
+            SectionCard {
+                SettingLabel("Watched Tickers")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "These appear on your Stocks card. You can also ask Ghost to add or remove tickers.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+
+                // Existing tickers as removable chips
+                if (stocks.isNotEmpty()) {
+                    StockChips(
+                        stocks = stocks.map { it.ticker to it.name },
+                        onRemove = { ticker ->
+                            stocks.find { it.ticker == ticker }?.let { viewModel.removeStock(it) }
+                        }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                // Add ticker
+                var tickerInput by rememberSaveable { mutableStateOf("") }
+                var nameInput by rememberSaveable { mutableStateOf("") }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = tickerInput,
+                        onValueChange = { tickerInput = it.uppercase() },
+                        modifier = Modifier.weight(0.35f),
+                        label = { Text("Ticker") },
+                        placeholder = { Text("AAPL") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Characters,
+                            imeAction = ImeAction.Next
+                        )
+                    )
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it },
+                        modifier = Modifier.weight(0.65f),
+                        label = { Text("Name (optional)") },
+                        placeholder = { Text("Apple Inc.") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            viewModel.addStock(tickerInput, nameInput)
+                            tickerInput = ""; nameInput = ""
+                        })
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = {
+                        viewModel.addStock(tickerInput, nameInput)
+                        tickerInput = ""; nameInput = ""
+                    },
+                    enabled = tickerInput.isNotBlank()
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(" Add Ticker")
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── News ──────────────────────────────────────────────────────────
+            SectionHeader("News")
+            SectionCard {
+                SettingLabel("Followed Topics")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Haven fetches headlines for each topic from Google News RSS. You can also ask Ghost to follow or unfollow topics.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+
+                // Existing topics as removable chips
+                if (newsTopics.isNotEmpty()) {
+                    TopicChips(
+                        topics = newsTopics.map { it.label },
+                        onRemove = { label ->
+                            newsTopics.find { it.label == label }?.let { viewModel.removeNewsTopic(it) }
+                        }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                } else {
+                    Text(
+                        "No topics yet — showing default feeds (BBC, Reuters).",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                // Add topic
+                var topicInput by rememberSaveable { mutableStateOf("") }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = topicInput,
+                        onValueChange = { topicInput = it },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Topic") },
+                        placeholder = { Text("e.g. artificial intelligence") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            viewModel.addNewsTopic(topicInput, topicInput)
+                            topicInput = ""
+                        })
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = {
+                        viewModel.addNewsTopic(topicInput, topicInput)
+                        topicInput = ""
+                    },
+                    enabled = topicInput.isNotBlank()
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(" Add Topic")
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── Calendar ──────────────────────────────────────────────────────
+            SectionHeader("Calendar")
+            SectionCard {
+                SettingLabel("Google Calendar")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Connect your Google account to show today's events on the Calendar card and let Ghost create or delete events.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = { /* TODO: launch Google OAuth flow */ },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Connect Google Account")
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Requires calendar.readonly and calendar.events scopes.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── Tasks ─────────────────────────────────────────────────────────
+            SectionHeader("Tasks")
+            SectionCard {
+                SettingLabel("Google Tasks")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Uses the same Google account as Calendar. Connect above to enable the Tasks card and let Ghost manage your task list.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                SettingRow("Status", "Not connected")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Connect your Google account in the Calendar section to enable Tasks.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── Assistant ─────────────────────────────────────────────────────
+            SectionHeader("Assistant")
+            SectionCard {
+                SettingLabel("LLM Provider")
+                Spacer(Modifier.height(8.dp))
+
+                listOf("Ghost", "Gemini", "Claude", "OpenAI").forEach { provider ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = llmProvider == provider,
+                            onClick = { viewModel.setLlmProvider(provider) }
+                        )
+                        Column {
+                            Text(
+                                text = provider,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = when (provider) {
+                                    "Ghost"  -> "On-device · No internet needed"
+                                    "Gemini" -> "Google · gemini-2.0-flash"
+                                    "Claude" -> "Anthropic · claude-haiku-4-5"
+                                    "OpenAI" -> "OpenAI · gpt-4o-mini"
+                                    else     -> ""
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                if (llmProvider != "Ghost") {
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(Modifier.height(12.dp))
+
+                    val (keyName, placeholder) = when (llmProvider) {
+                        "Gemini" -> Keys.GEMINI to "AIza..."
+                        "Claude" -> Keys.CLAUDE to "sk-ant-..."
+                        "OpenAI" -> Keys.OPENAI to "sk-..."
+                        else     -> "" to ""
+                    }
+
+                    ApiKeyField(
+                        label = "$llmProvider API Key",
+                        placeholder = placeholder,
+                        initialValue = viewModel.getApiKey(keyName),
+                        onSave = { viewModel.saveApiKey(keyName, it) }
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = when (llmProvider) {
+                            "Gemini" -> "Get a key at aistudio.google.com"
+                            "Claude" -> "Get a key at console.anthropic.com"
+                            "OpenAI" -> "Get a key at platform.openai.com"
+                            else     -> ""
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── About ─────────────────────────────────────────────────────────
+            SectionHeader("About")
+            SectionCard {
+                SettingRow("App", "Haven")
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                SettingRow("Version", "1.0.0")
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                SettingRow("Local LLM", "Ghost (Gemma 4)")
+            }
+
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+// ── Chip rows ─────────────────────────────────────────────────────────────────
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun StockChips(stocks: List<Pair<String, String>>, onRemove: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        stocks.forEach { (ticker, name) ->
+            InputChip(
+                selected = false,
+                onClick = {},
+                label = { Text(ticker) },
+                trailingIcon = {
+                    IconButton(
+                        onClick = { onRemove(ticker) },
+                        modifier = Modifier.size(18.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Remove $ticker", modifier = Modifier.size(14.dp))
+                    }
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TopicChips(topics: List<String>, onRemove: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        topics.forEach { label ->
+            InputChip(
+                selected = false,
+                onClick = {},
+                label = { Text(label) },
+                trailingIcon = {
+                    IconButton(
+                        onClick = { onRemove(label) },
+                        modifier = Modifier.size(18.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Remove $label", modifier = Modifier.size(14.dp))
+                    }
+                }
+            )
+        }
+    }
+}
+
+// ── Shared components ─────────────────────────────────────────────────────────
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text("Settings — not yet implemented", color = MaterialTheme.colorScheme.onSurface)
+private fun SectionHeader(title: String) {
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+private fun SectionCard(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) { content() }
     }
+}
+
+@Composable
+private fun SettingLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+}
+
+@Composable
+private fun SettingRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ApiKeyField(
+    label: String,
+    placeholder: String,
+    initialValue: String,
+    onSave: (String) -> Unit
+) {
+    var value by remember(initialValue) { mutableStateOf(initialValue) }
+    var visible by remember { mutableStateOf(false) }
+
+    OutlinedTextField(
+        value = value,
+        onValueChange = { value = it; onSave(it) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        placeholder = { Text(placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        trailingIcon = {
+            IconButton(onClick = { visible = !visible }) {
+                Icon(
+                    imageVector = if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (visible) "Hide key" else "Show key",
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        },
+        singleLine = true
+    )
 }

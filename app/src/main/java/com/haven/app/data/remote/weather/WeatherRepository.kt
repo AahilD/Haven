@@ -12,17 +12,21 @@ class WeatherRepository @Inject constructor(
     private val api: WeatherApi,
     private val location: LocationHelper
 ) {
-    fun getWeatherFlow(): Flow<Result<Weather>> = flow {
+    fun getWeatherFlow(units: String = "metric", locationMode: String = "gps", city: String = ""): Flow<Result<Weather>> = flow {
         try {
-            val (lat, lon) = location.getCurrentLocation()
-            val response = api.getCurrentWeather(lat, lon)
-            emit(Result.success(response.toWeather()))
+            val response = if (locationMode == "manual" && city.isNotBlank()) {
+                api.getCurrentWeatherByCity(city.trim(), units)
+            } else {
+                val (lat, lon) = location.getCurrentLocation()
+                api.getCurrentWeather(lat, lon, units)
+            }
+            emit(Result.success(response.toWeather(units)))
         } catch (e: Exception) {
             emit(Result.failure(e))
         }
     }
 
-    private fun WeatherResponse.toWeather() = Weather(
+    private fun WeatherResponse.toWeather(units: String) = Weather(
         temperature = main.temp,
         feelsLike   = main.feels_like,
         tempMin     = main.temp_min,
@@ -31,6 +35,7 @@ class WeatherRepository @Inject constructor(
         iconCode    = weather.firstOrNull()?.icon ?: "",
         cityName    = name,
         humidity    = main.humidity,
-        windSpeed   = wind.speed
+        windSpeed   = wind.speed,
+        units       = units
     )
 }

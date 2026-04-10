@@ -9,5 +9,9 @@ data class Weather(
     val iconCode: String,
     val cityName: String,
     val humidity: Int,
-    val windSpeed: Double
-)
+    val windSpeed: Double,
+    val units: String = "metric"  // "metric" = °C, "imperial" = °F
+) {
+    val tempUnit: String get() = if (units == "imperial") "°F" else "°C"
+    val speedUnit: String get() = if (units == "imperial") "mph" else "m/s"
+}

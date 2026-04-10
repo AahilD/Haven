@@ -119,7 +119,7 @@ private fun WeatherSmall(weather: Weather) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "${weather.temperature.roundToInt()}°",
+                text = "${weather.temperature.roundToInt()}${weather.tempUnit}",
                 fontSize = 36.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -133,7 +133,7 @@ private fun WeatherSmall(weather: Weather) {
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "H:${weather.tempMax.roundToInt()}° L:${weather.tempMin.roundToInt()}°",
+                text = "H:${weather.tempMax.roundToInt()}${weather.tempUnit} L:${weather.tempMin.roundToInt()}${weather.tempUnit}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -153,9 +153,9 @@ private fun WeatherMedium(weather: Weather) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            WeatherStat("Feels like", "${weather.feelsLike.roundToInt()}°")
+            WeatherStat("Feels like", "${weather.feelsLike.roundToInt()}${weather.tempUnit}")
             WeatherStat("Humidity", "${weather.humidity}%")
-            WeatherStat("Wind", "${weather.windSpeed.roundToInt()} m/s")
+            WeatherStat("Wind", "${weather.windSpeed.roundToInt()} ${weather.speedUnit}")
         }
     }
 }
