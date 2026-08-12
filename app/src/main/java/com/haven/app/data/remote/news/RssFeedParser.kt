@@ -18,17 +18,18 @@ class RssFeedParser @Inject constructor(
         val request = Request.Builder().url(url)
             .header("User-Agent", "Mozilla/5.0")
             .build()
-        val response = okHttp.newCall(request).execute()
-        val body = response.body ?: return@withContext emptyList()
-        val feed = SyndFeedInput().build(XmlReader(body.byteStream()))
-        feed.entries.map { entry ->
-            NewsArticle(
-                title       = entry.title ?: "",
-                description = entry.description?.value?.stripHtml(),
-                url         = entry.link ?: "",
-                source      = feed.title,
-                publishedAt = entry.publishedDate
-            )
+        okHttp.newCall(request).execute().use { response ->
+            val body = response.body ?: return@withContext emptyList()
+            val feed = SyndFeedInput().build(XmlReader(body.byteStream()))
+            feed.entries.map { entry ->
+                NewsArticle(
+                    title       = entry.title ?: "",
+                    description = entry.description?.value?.stripHtml(),
+                    url         = entry.link ?: "",
+                    source      = feed.title,
+                    publishedAt = entry.publishedDate
+                )
+            }
         }
     }
 

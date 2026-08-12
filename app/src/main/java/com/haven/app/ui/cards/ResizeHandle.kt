@@ -1,6 +1,5 @@
 package com.haven.app.ui.cards
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -18,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 
@@ -31,10 +29,6 @@ fun ResizeHandle(
     onResize: (CardSize) -> Unit
 ) {
     var dragAccumulator by remember { mutableFloatStateOf(0f) }
-    val alpha by animateFloatAsState(
-        targetValue = 1f,
-        label = "handle_alpha"
-    )
 
     Box(
         modifier = Modifier
@@ -77,7 +71,6 @@ fun ResizeHandle(
             modifier = Modifier
                 .width(40.dp)
                 .height(4.dp)
-                .alpha(alpha)
                 .background(
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                     shape = RoundedCornerShape(2.dp)

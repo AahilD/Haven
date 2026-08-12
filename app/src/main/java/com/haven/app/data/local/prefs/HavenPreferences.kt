@@ -66,6 +66,20 @@ class HavenPreferences @Inject constructor(
         context.dataStore.edit { it[WEATHER_CITY_KEY] = city }
     }
 
+    // Google account
+    private val GOOGLE_ACCOUNT_KEY = stringPreferencesKey("google_account_email")
+
+    val googleAccountEmailFlow: Flow<String?> = context.dataStore.data.map {
+        it[GOOGLE_ACCOUNT_KEY]
+    }
+
+    suspend fun saveGoogleAccountEmail(email: String?) {
+        context.dataStore.edit {
+            if (email != null) it[GOOGLE_ACCOUNT_KEY] = email
+            else it.remove(GOOGLE_ACCOUNT_KEY)
+        }
+    }
+
     // Card sizes — keyed by CardType name
     private fun cardSizeKey(type: CardType) = stringPreferencesKey("card_size_${type.name}")
 

@@ -3,6 +3,7 @@ package com.haven.app.ui.cards
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,14 +12,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haven.app.data.model.CalendarEvent
+import com.haven.app.ui.dashboard.CalendarUiState
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -35,10 +52,23 @@ import java.util.Locale
 
 @Composable
 fun CalendarCard(
-    events: List<CalendarEvent>,
+    state: CalendarUiState,
     size: CardSize,
-    onResize: (CardSize) -> Unit
+    onResize: (CardSize) -> Unit,
+    onFetchMonth: suspend (Int) -> List<CalendarEvent>
 ) {
+    var selectedDate by remember { mutableStateOf<Date?>(null) }
+    val currentMonthEvents = (state as? CalendarUiState.Success)?.events.orEmpty()
+
+    // Events for whichever month is currently displayed in the LARGE (month grid) view —
+    // offset 0 reuses the already-loaded current-month data, other offsets are fetched on demand.
+    var monthOffset by remember { mutableStateOf(0) }
+    var navigatedMonthEvents by remember { mutableStateOf(currentMonthEvents) }
+    LaunchedEffect(monthOffset, currentMonthEvents) {
+        navigatedMonthEvents = if (monthOffset == 0) currentMonthEvents else onFetchMonth(monthOffset)
+    }
+    val displayedEvents = if (size == CardSize.LARGE) navigatedMonthEvents else currentMonthEvents
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -48,12 +78,108 @@ fun CalendarCard(
         tonalElevation = 2.dp
     ) {
         Column {
-            when (size) {
-                CardSize.SMALL  -> CalendarDayView(events)
-                CardSize.MEDIUM -> CalendarWeekView(events)
-                CardSize.LARGE  -> CalendarMonthView(events)
+            when (state) {
+                is CalendarUiState.NotConnected -> CalendarNotConnected()
+                is CalendarUiState.Loading      -> CalendarDayView(emptyList(), onDayClick = { selectedDate = it })
+                is CalendarUiState.Error        -> CalendarDayView(emptyList(), onDayClick = { selectedDate = it })
+                is CalendarUiState.Success      -> when (size) {
+                    CardSize.SMALL  -> CalendarDayView(state.events, onDayClick = { selectedDate = it })
+                    CardSize.MEDIUM -> CalendarWeekView(state.events, onDayClick = { selectedDate = it })
+                    CardSize.LARGE  -> CalendarMonthView(
+                        events = navigatedMonthEvents,
+                        monthOffset = monthOffset,
+                        onOffsetChange = { monthOffset = it },
+                        onDayClick = { selectedDate = it }
+                    )
+                }
             }
-            ResizeHandle(currentSize = size, onResize = onResize)
+            if (state !is CalendarUiState.NotConnected) {
+                ResizeHandle(currentSize = size, onResize = onResize)
+            }
+        }
+    }
+
+    selectedDate?.let { date ->
+        DayEventsDialog(
+            date = date,
+            events = displayedEvents.filter { it.startTime.isSameDay(date) },
+            onDismiss = { selectedDate = null }
+        )
+    }
+}
+
+@Composable
+private fun DayEventsDialog(date: Date, events: List<CalendarEvent>, onDismiss: () -> Unit) {
+    val dayFmt = remember { SimpleDateFormat("EEEE, MMM d", Locale.getDefault()) }
+    val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+        title = { Text(dayFmt.format(date)) },
+        text = {
+            if (events.isEmpty()) {
+                Text(
+                    text = "No events on this day.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(events.sortedBy { it.startTime }) { event ->
+                        Column {
+                            Text(
+                                text = event.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${timeFmt.format(event.startTime)} – ${timeFmt.format(event.endTime)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (!event.location.isNullOrBlank()) {
+                                Text(
+                                    text = event.location,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun CalendarNotConnected() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column {
+            Text(
+                text = "Calendar",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Connect Google in Settings",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -61,16 +187,17 @@ fun CalendarCard(
 // ── SMALL: today's date + next event ─────────────────────────────────────────
 
 @Composable
-private fun CalendarDayView(events: List<CalendarEvent>) {
+private fun CalendarDayView(events: List<CalendarEvent>, onDayClick: (Date) -> Unit) {
     val today = Calendar.getInstance()
     val todayEvents = events.filter { it.startTime.isToday() }
     val nextEvent = todayEvents.minByOrNull { it.startTime }
-    val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
-    val dayFmt = SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
+    val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+    val dayFmt = remember { SimpleDateFormat("EEEE, MMM d", Locale.getDefault()) }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onDayClick(today.time) }
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -122,10 +249,10 @@ private fun CalendarDayView(events: List<CalendarEvent>) {
 // ── MEDIUM: 7-day strip with event dots ──────────────────────────────────────
 
 @Composable
-private fun CalendarWeekView(events: List<CalendarEvent>) {
+private fun CalendarWeekView(events: List<CalendarEvent>, onDayClick: (Date) -> Unit) {
     val today = Calendar.getInstance()
     val dayLetters = listOf("S", "M", "T", "W", "T", "F", "S")
-    val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
+    val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
 
     // Build the 7-day window starting from today
     val days = (0 until 7).map { offset ->
@@ -153,7 +280,8 @@ private fun CalendarWeekView(events: List<CalendarEvent>) {
                     letter = dayLetters[cal.get(Calendar.DAY_OF_WEEK) - 1],
                     dayNum = cal.get(Calendar.DAY_OF_MONTH),
                     hasEvents = dayEvents.isNotEmpty(),
-                    isToday = isToday
+                    isToday = isToday,
+                    onClick = { onDayClick(cal.time) }
                 )
             }
         }
@@ -178,10 +306,14 @@ private fun CalendarWeekView(events: List<CalendarEvent>) {
 }
 
 @Composable
-private fun DayCell(letter: String, dayNum: Int, hasEvents: Boolean, isToday: Boolean) {
+private fun DayCell(letter: String, dayNum: Int, hasEvents: Boolean, isToday: Boolean, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp, horizontal = 4.dp)
     ) {
         Text(
             text = letter,
@@ -251,25 +383,53 @@ private fun EventRow(event: CalendarEvent, timeFmt: SimpleDateFormat) {
 // ── LARGE: full month grid ────────────────────────────────────────────────────
 
 @Composable
-private fun CalendarMonthView(events: List<CalendarEvent>) {
+private fun CalendarMonthView(
+    events: List<CalendarEvent>,
+    monthOffset: Int,
+    onOffsetChange: (Int) -> Unit,
+    onDayClick: (Date) -> Unit
+) {
     val today = Calendar.getInstance()
-    val monthFmt = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
+    val monthFmt = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
 
-    // Build full month grid
-    val monthStart = Calendar.getInstance().apply {
-        set(Calendar.DAY_OF_MONTH, 1)
+    // Build full month grid for the currently displayed month
+    val monthStart = remember(monthOffset) {
+        Calendar.getInstance().apply {
+            add(Calendar.MONTH, monthOffset)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
     }
     val daysInMonth = monthStart.getActualMaximum(Calendar.DAY_OF_MONTH)
     // Day of week the month starts on (0 = Sun)
     val startOffset = monthStart.get(Calendar.DAY_OF_WEEK) - 1
 
     Column(modifier = Modifier.padding(16.dp)) {
-        Text(
-            text = monthFmt.format(today.time),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(onClick = { onOffsetChange(monthOffset - 1) }) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Previous month",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = monthFmt.format(monthStart.time),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            IconButton(onClick = { onOffsetChange(monthOffset + 1) }) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Next month",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         Spacer(Modifier.height(12.dp))
 
         // Day-of-week headers
@@ -299,15 +459,19 @@ private fun CalendarMonthView(events: List<CalendarEvent>) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .aspectRatio(1f),
+                            .aspectRatio(1f)
+                            .let { m -> if (dayNum != null) m.clickable {
+                                val cal = (monthStart.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, dayNum) }
+                                onDayClick(cal.time)
+                            } else m },
                         contentAlignment = Alignment.Center
                     ) {
                         if (dayNum != null) {
-                            val cal = Calendar.getInstance().apply {
+                            val cal = (monthStart.clone() as Calendar).apply {
                                 set(Calendar.DAY_OF_MONTH, dayNum)
                             }
                             val hasEvents = events.any { it.startTime.isSameDay(cal.time) }
-                            val isToday = dayNum == today.get(Calendar.DAY_OF_MONTH)
+                            val isToday = cal.isSameDay(today)
 
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,

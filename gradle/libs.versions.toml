@@ -1,16 +1,17 @@
 [versions]
-agp = "9.1.0"
-kotlin = "2.2.0"
+agp = "9.1.1"
+firebaseBom = "34.12.0"
+kotlin = "2.2.10"
 coreKtx = "1.15.0"
 junit = "4.13.2"
 junitVersion = "1.2.1"
 espressoCore = "3.6.1"
 lifecycleRuntimeKtx = "2.8.7"
 activityCompose = "1.9.3"
-composeBom = "2025.04.00"
+composeBom = "2026.06.01"
 navigationCompose = "2.8.4"
 hilt = "2.59"
-ksp = "2.2.0-2.0.2"
+ksp = "2.3.2"
 room = "2.7.0"
 retrofit = "2.11.0"
 okhttp = "4.12.0"
@@ -29,9 +30,12 @@ googleApiClient = "2.2.0"
 googleServicesCalendar = "v3-rev20260225-2.0.0"
 googleServicesTasks = "v1-rev20251102-2.0.0"
 playServicesAuth = "21.2.0"
+markdownRenderer = "0.35.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+firebase-analytics = { module = "com.google.firebase:firebase-analytics" }
+firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
@@ -90,6 +94,9 @@ google-api-client-android = { group = "com.google.api-client", name = "google-ap
 google-services-calendar = { group = "com.google.apis", name = "google-api-services-calendar", version.ref = "googleServicesCalendar" }
 google-services-tasks = { group = "com.google.apis", name = "google-api-services-tasks", version.ref = "googleServicesTasks" }
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
+
+# Markdown rendering
+markdown-renderer-m3 = { group = "com.mikepenz", name = "multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

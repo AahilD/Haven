@@ -56,35 +56,28 @@ fun DashboardScreen(
     val weatherLocationMode by viewModel.weatherLocationMode.collectAsStateWithLifecycle()
     val locationPermission = rememberPermissionState(Manifest.permission.ACCESS_COARSE_LOCATION)
 
-    // Request location permission only when in GPS mode
-    LaunchedEffect(locationPermission.status, weatherLocationMode) {
-        if (weatherLocationMode == "gps") {
-            if (!locationPermission.status.isGranted) {
-                locationPermission.launchPermissionRequest()
-            } else {
-                viewModel.loadWeather()
-            }
+    // Request location permission when in GPS mode, and reload weather whenever
+    // units, location mode, city, or the granted permission changes.
+    val weatherUnits by viewModel.weatherUnits.collectAsStateWithLifecycle()
+    val weatherCity  by viewModel.weatherCity.collectAsStateWithLifecycle()
+    LaunchedEffect(locationPermission.status, weatherLocationMode, weatherUnits, weatherCity) {
+        if (weatherLocationMode == "gps" && !locationPermission.status.isGranted) {
+            locationPermission.launchPermissionRequest()
         } else {
-            // Manual mode — no permission needed
             viewModel.loadWeather()
         }
     }
 
-    // Reload weather whenever units, location mode, or city changes
-    val weatherUnits by viewModel.weatherUnits.collectAsStateWithLifecycle()
-    val weatherCity  by viewModel.weatherCity.collectAsStateWithLifecycle()
-    LaunchedEffect(weatherUnits, weatherLocationMode, weatherCity) {
-        viewModel.loadWeather()
-    }
-
     val weatherState  by viewModel.weatherState.collectAsStateWithLifecycle()
     val newsState     by viewModel.newsState.collectAsStateWithLifecycle()
-    val stockEntities by viewModel.stocks.collectAsStateWithLifecycle()
+    val calendarState by viewModel.calendarState.collectAsStateWithLifecycle()
+    val tasksState    by viewModel.tasksState.collectAsStateWithLifecycle()
+    val stocksState   by viewModel.stocksState.collectAsStateWithLifecycle()
     val weatherSize   by viewModel.weatherCardSize.collectAsStateWithLifecycle()
-    val stocksSize    by viewModel.stocksCardSize.collectAsStateWithLifecycle()
     val newsSize      by viewModel.newsCardSize.collectAsStateWithLifecycle()
     val calSize       by viewModel.calendarCardSize.collectAsStateWithLifecycle()
     val tasksSize     by viewModel.tasksCardSize.collectAsStateWithLifecycle()
+    val stocksSize    by viewModel.stocksCardSize.collectAsStateWithLifecycle()
 
     var chatOpen by remember { mutableStateOf(false) }
 
@@ -127,21 +120,6 @@ fun DashboardScreen(
                     )
                 }
                 item {
-                    StocksCard(
-                        stocks = stockEntities.map { entity ->
-                            com.haven.app.data.model.Stock(
-                                ticker        = entity.ticker,
-                                name          = entity.name,
-                                price         = null,
-                                change        = null,
-                                changePercent = null
-                            )
-                        },
-                        size = stocksSize,
-                        onResize = { viewModel.setCardSize(CardType.STOCKS, it) }
-                    )
-                }
-                item {
                     NewsCard(
                         state = newsState,
                         size = newsSize,
@@ -150,15 +128,23 @@ fun DashboardScreen(
                     )
                 }
                 item {
+                    StocksCard(
+                        state = stocksState,
+                        size = stocksSize,
+                        onResize = { viewModel.setCardSize(CardType.STOCKS, it) },
+                    )
+                }
+                item {
                     CalendarCard(
-                        events = emptyList(),
+                        state = calendarState,
                         size = calSize,
-                        onResize = { viewModel.setCardSize(CardType.CALENDAR, it) }
+                        onResize = { viewModel.setCardSize(CardType.CALENDAR, it) },
+                        onFetchMonth = { offset -> viewModel.getEventsForMonth(offset) }
                     )
                 }
                 item {
                     TasksCard(
-                        tasks = emptyList(),
+                        state = tasksState,
                         size = tasksSize,
                         onResize = { viewModel.setCardSize(CardType.TASKS, it) }
                     )

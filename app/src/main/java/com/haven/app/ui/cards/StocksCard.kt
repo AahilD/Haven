@@ -1,7 +1,6 @@
 package com.haven.app.ui.cards
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,211 +8,155 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.TrendingDown
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haven.app.data.model.Stock
+import com.haven.app.ui.dashboard.StocksUiState
 
 @Composable
 fun StocksCard(
-    stocks: List<Stock>,
+    state: StocksUiState,
     size: CardSize,
-    onResize: (CardSize) -> Unit
+    onResize: (CardSize) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = Modifier
+    Card(
+        modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(animationSpec = tween(300)),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+            .animateContentSize(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column {
-            when (size) {
-                CardSize.SMALL  -> StocksSmall(stocks)
-                CardSize.MEDIUM -> StocksMedium(stocks)
-                CardSize.LARGE  -> StocksLarge(stocks)
-            }
-            ResizeHandle(currentSize = size, onResize = onResize)
-        }
-    }
-}
-
-// ── SMALL: top 2 tickers ──────────────────────────────────────────────────────
-
-@Composable
-private fun StocksSmall(stocks: List<Stock>) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (stocks.isEmpty()) {
-            Text(
-                text = "No stocks saved",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            stocks.take(2).forEach { stock ->
-                StockChip(stock)
-            }
-            if (stocks.size > 2) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.ShowChart,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
                 Text(
-                    text = "+${stocks.size - 2}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Stocks",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 6.dp)
                 )
             }
-        }
-    }
-}
 
-// ── MEDIUM: full list ─────────────────────────────────────────────────────────
+            Spacer(modifier = Modifier.height(12.dp))
 
-@Composable
-private fun StocksMedium(stocks: List<Stock>) {
-    Column(modifier = Modifier.padding(16.dp)) {
-        Text(
-            text = "Stocks",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(Modifier.height(10.dp))
-        if (stocks.isEmpty()) {
-            Text(
-                text = "No stocks saved. Ask Ghost to add some.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            stocks.forEach { stock ->
-                StockRow(stock)
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 6.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
+            when (state) {
+                is StocksUiState.Loading -> {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                }
+                is StocksUiState.Error -> {
+                    Text(
+                        text = state.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                is StocksUiState.Success -> {
+                    if (state.stocks.isEmpty()) {
+                        Text(
+                            text = "No stocks added yet",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        val visibleStocks = when (size) {
+                            CardSize.SMALL  -> state.stocks.take(2)
+                            CardSize.MEDIUM -> state.stocks.take(4)
+                            CardSize.LARGE  -> state.stocks
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            visibleStocks.forEach { stock ->
+                                StockRow(stock = stock, showChange = size != CardSize.SMALL)
+                            }
+                        }
+                    }
+                }
             }
         }
-    }
-}
 
-// ── LARGE: list + placeholder sparkline label ─────────────────────────────────
-
-@Composable
-private fun StocksLarge(stocks: List<Stock>) {
-    Column(modifier = Modifier.padding(16.dp)) {
-        Text(
-            text = "Stocks",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(Modifier.height(10.dp))
-        if (stocks.isEmpty()) {
-            Text(
-                text = "No stocks saved. Ask Ghost to add some.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            stocks.forEach { stock ->
-                StockRow(stock, showChart = true)
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 6.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
-            }
-        }
-    }
-}
-
-// ── Shared components ─────────────────────────────────────────────────────────
-
-@Composable
-private fun StockChip(stock: Stock) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = stock.ticker,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = if (stock.price != null) "$${String.format("%.2f", stock.price)}" else "--",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = if (stock.changePercent != null)
-                "${if (stock.changePercent >= 0) "+" else ""}${String.format("%.2f", stock.changePercent)}%"
-            else "--",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (stock.changePercent != null) changeColor(stock.changePercent)
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        ResizeHandle(currentSize = size, onResize = onResize)
     }
 }
 
 @Composable
-private fun StockRow(stock: Stock, showChart: Boolean = false) {
+private fun StockRow(stock: Stock, showChange: Boolean) {
+    val changePercent = stock.changePercent
+    val isPositive = (changePercent ?: 0.0) >= 0.0
+
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stock.ticker,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = stock.name,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (showChange) {
+                Text(
+                    text = stock.name,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-        if (showChart) {
-            // Sparkline placeholder — replace with Canvas chart when data is available
-            Text(
-                text = "Chart",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(horizontal = 12.dp)
-            )
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = if (stock.price != null) "$${String.format("%.2f", stock.price)}" else "--",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = if (stock.changePercent != null)
-                    "${if (stock.changePercent >= 0) "+" else ""}${String.format("%.2f", stock.changePercent)}%"
-                else "--",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (stock.changePercent != null) changeColor(stock.changePercent)
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (showChange && changePercent != null) {
+                Icon(
+                    imageVector = if (isPositive) Icons.Default.TrendingUp else Icons.Default.TrendingDown,
+                    contentDescription = null,
+                    tint = if (isPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .padding(end = 4.dp)
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = if (stock.price != null) "$%.2f".format(stock.price) else "--",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (showChange) {
+                    Text(
+                        text = if (changePercent != null) "%+.2f%%".format(changePercent) else "--",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (changePercent != null) {
+                            if (isPositive) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
         }
     }
 }
-
-@Composable
-private fun changeColor(percent: Double): Color =
-    if (percent >= 0) Color(0xFF34A853) else Color(0xFFEA4335)

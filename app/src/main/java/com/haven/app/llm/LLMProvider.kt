@@ -14,13 +14,15 @@ interface LLMProvider {
 data class ChatMessage(
     val role: String,           // "user", "assistant", "system", "tool"
     val content: String,
-    val toolCalls: List<ToolCall>? = null
+    val toolCalls: List<ToolCall>? = null,
+    val providerName: String? = null   // which LLMProvider produced this assistant message
 )
 
 data class ToolCall(
     val id: String,
     val functionName: String,
-    val arguments: String       // JSON string
+    val arguments: String,       // JSON string
+    val providerMeta: String? = null   // opaque provider-specific data to replay verbatim (e.g. Gemini's thoughtSignature)
 )
 
 data class LLMResponse(

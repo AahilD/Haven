@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -138,7 +139,7 @@ private fun NewsSmall(articles: List<NewsArticle>) {
 
 @Composable
 private fun NewsMedium(articles: List<NewsArticle>) {
-    val timeFmt = SimpleDateFormat("MMM d", Locale.getDefault())
+    val timeFmt = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
 
     Column(modifier = Modifier.padding(16.dp)) {
         Text(
@@ -196,7 +197,7 @@ private fun NewsMedium(articles: List<NewsArticle>) {
 
 @Composable
 private fun NewsLarge(articles: List<NewsArticle>) {
-    val timeFmt = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
+    val timeFmt = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
 
     Column(modifier = Modifier.padding(16.dp)) {
         Text(

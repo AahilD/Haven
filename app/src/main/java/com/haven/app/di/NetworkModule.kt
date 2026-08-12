@@ -1,9 +1,13 @@
 package com.haven.app.di
 
 import com.haven.app.BuildConfig
+import com.haven.app.data.remote.claude.ClaudeApi
+import com.haven.app.data.remote.gemini.GeminiApi
 import com.haven.app.data.remote.stocks.StocksApi
 import com.haven.app.data.remote.weather.WeatherApi
 import com.haven.app.util.ApiConstants
+import com.haven.app.util.KeystoreHelper
+import com.haven.app.util.Keys
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import dagger.Module
@@ -53,6 +57,11 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideWeatherApi(@Named("weather") retrofit: Retrofit): WeatherApi =
+        retrofit.create(WeatherApi::class.java)
+
+    @Provides
+    @Singleton
     @Named("stocks")
     fun provideStocksRetrofit(okHttp: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
@@ -63,11 +72,61 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideWeatherApi(@Named("weather") retrofit: Retrofit): WeatherApi =
-        retrofit.create(WeatherApi::class.java)
+    fun provideStocksApi(@Named("stocks") retrofit: Retrofit): StocksApi =
+        retrofit.create(StocksApi::class.java)
 
     @Provides
     @Singleton
-    fun provideStocksApi(@Named("stocks") retrofit: Retrofit): StocksApi =
-        retrofit.create(StocksApi::class.java)
+    @Named("claude")
+    fun provideClaudeOkHttp(keystoreHelper: KeystoreHelper): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val request = chain.request().newBuilder()
+                .addHeader("x-api-key", keystoreHelper.get(Keys.CLAUDE).orEmpty())
+                .addHeader("content-type", "application/json")
+                .build()
+            chain.proceed(request)
+        }
+        .build()
+
+    @Provides
+    @Singleton
+    @Named("claude")
+    fun provideClaudeRetrofit(@Named("claude") okHttp: OkHttpClient, moshi: Moshi): Retrofit =
+        Retrofit.Builder()
+            .baseUrl(ApiConstants.CLAUDE_BASE_URL)
+            .client(okHttp)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideClaudeApi(@Named("claude") retrofit: Retrofit): ClaudeApi =
+        retrofit.create(ClaudeApi::class.java)
+
+    @Provides
+    @Singleton
+    @Named("gemini")
+    fun provideGeminiOkHttp(keystoreHelper: KeystoreHelper): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val request = chain.request().newBuilder()
+                .addHeader("x-goog-api-key", keystoreHelper.get(Keys.GEMINI).orEmpty())
+                .build()
+            chain.proceed(request)
+        }
+        .build()
+
+    @Provides
+    @Singleton
+    @Named("gemini")
+    fun provideGeminiRetrofit(@Named("gemini") okHttp: OkHttpClient, moshi: Moshi): Retrofit =
+        Retrofit.Builder()
+            .baseUrl(ApiConstants.GEMINI_BASE_URL)
+            .client(okHttp)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideGeminiApi(@Named("gemini") retrofit: Retrofit): GeminiApi =
+        retrofit.create(GeminiApi::class.java)
 }

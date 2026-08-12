@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -27,12 +28,13 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haven.app.data.model.Task
+import com.haven.app.ui.dashboard.TasksUiState
 import java.text.SimpleDateFormat
 import java.util.Locale
 
 @Composable
 fun TasksCard(
-    tasks: List<Task>,
+    state: TasksUiState,
     size: CardSize,
     onResize: (CardSize) -> Unit
 ) {
@@ -45,12 +47,44 @@ fun TasksCard(
         tonalElevation = 2.dp
     ) {
         Column {
-            when (size) {
-                CardSize.SMALL  -> TasksSmall(tasks)
-                CardSize.MEDIUM -> TasksMedium(tasks)
-                CardSize.LARGE  -> TasksLarge(tasks)
+            when (state) {
+                is TasksUiState.NotConnected -> TasksNotConnected()
+                is TasksUiState.Loading      -> TasksSmall(emptyList())
+                is TasksUiState.Error        -> TasksSmall(emptyList())
+                is TasksUiState.Success      -> when (size) {
+                    CardSize.SMALL  -> TasksSmall(state.tasks)
+                    CardSize.MEDIUM -> TasksMedium(state.tasks)
+                    CardSize.LARGE  -> TasksLarge(state.tasks)
+                }
             }
-            ResizeHandle(currentSize = size, onResize = onResize)
+            if (state !is TasksUiState.NotConnected) {
+                ResizeHandle(currentSize = size, onResize = onResize)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TasksNotConnected() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column {
+            Text(
+                text = "Tasks",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Connect Google in Settings",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -210,7 +244,7 @@ private fun TasksLarge(tasks: List<Task>) {
 
 @Composable
 private fun TaskRow(task: Task) {
-    val dueFmt = SimpleDateFormat("MMM d", Locale.getDefault())
+    val dueFmt = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),

@@ -6,6 +6,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+
+    // Add the dependency for the Google services Gradle plugin
+    //id("com.android.application")
+    //id("com.google.gms.google-services")
 }
 
 val localProperties = Properties().apply {
@@ -27,6 +31,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "WEATHER_API_KEY", "\"${localProperties["WEATHER_API_KEY"]}\"")
+        buildConfigField("String", "STOCKS_API_KEY",  "\"${localProperties["STOCKS_API_KEY"]}\"")
     }
 
     buildTypes {
@@ -86,6 +91,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.markdown.renderer.m3)
 
     // Hilt
     implementation(libs.hilt.android)
@@ -138,4 +144,7 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.analytics)
 }

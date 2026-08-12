@@ -36,6 +36,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -63,8 +64,14 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
     val weatherUnits         by viewModel.weatherUnits.collectAsStateWithLifecycle()
     val weatherLocationMode  by viewModel.weatherLocationMode.collectAsStateWithLifecycle()
     val weatherCity          by viewModel.weatherCity.collectAsStateWithLifecycle()
-    val stocks       by viewModel.stocks.collectAsStateWithLifecycle()
-    val newsTopics   by viewModel.newsTopics.collectAsStateWithLifecycle()
+    val newsTopics          by viewModel.newsTopics.collectAsStateWithLifecycle()
+    val googleAccountEmail  by viewModel.googleAccountEmail.collectAsStateWithLifecycle()
+
+    val googleSignInLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        viewModel.handleSignInResult(result.data)
+    }
 
     Scaffold(
         topBar = {
@@ -201,79 +208,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
 
             Spacer(Modifier.height(8.dp))
 
-            // ── Stocks ────────────────────────────────────────────────────────
-            SectionHeader("Stocks")
-            SectionCard {
-                SettingLabel("Watched Tickers")
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "These appear on your Stocks card. You can also ask Ghost to add or remove tickers.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(10.dp))
-
-                // Existing tickers as removable chips
-                if (stocks.isNotEmpty()) {
-                    StockChips(
-                        stocks = stocks.map { it.ticker to it.name },
-                        onRemove = { ticker ->
-                            stocks.find { it.ticker == ticker }?.let { viewModel.removeStock(it) }
-                        }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-
-                // Add ticker
-                var tickerInput by rememberSaveable { mutableStateOf("") }
-                var nameInput by rememberSaveable { mutableStateOf("") }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = tickerInput,
-                        onValueChange = { tickerInput = it.uppercase() },
-                        modifier = Modifier.weight(0.35f),
-                        label = { Text("Ticker") },
-                        placeholder = { Text("AAPL") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Characters,
-                            imeAction = ImeAction.Next
-                        )
-                    )
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        modifier = Modifier.weight(0.65f),
-                        label = { Text("Name (optional)") },
-                        placeholder = { Text("Apple Inc.") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = {
-                            viewModel.addStock(tickerInput, nameInput)
-                            tickerInput = ""; nameInput = ""
-                        })
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Button(
-                    onClick = {
-                        viewModel.addStock(tickerInput, nameInput)
-                        tickerInput = ""; nameInput = ""
-                    },
-                    enabled = tickerInput.isNotBlank()
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(" Add Ticker")
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
             // ── News ──────────────────────────────────────────────────────────
             SectionHeader("News")
             SectionCard {
@@ -341,51 +275,35 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
 
             Spacer(Modifier.height(8.dp))
 
-            // ── Calendar ──────────────────────────────────────────────────────
-            SectionHeader("Calendar")
+            // ── Calendar & Tasks ──────────────────────────────────────────────
+            SectionHeader("Calendar & Tasks")
             SectionCard {
-                SettingLabel("Google Calendar")
+                SettingLabel("Google Account")
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Connect your Google account to show today's events on the Calendar card and let Ghost create or delete events.",
+                    "Connects both the Calendar and Tasks cards. Grants read/write access to your Google Calendar and Tasks.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = { /* TODO: launch Google OAuth flow */ },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Connect Google Account")
+
+                if (googleAccountEmail != null) {
+                    SettingRow("Connected as", googleAccountEmail!!)
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { viewModel.signOutGoogle() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Disconnect Account")
+                    }
+                } else {
+                    Button(
+                        onClick = { googleSignInLauncher.launch(viewModel.getSignInIntent()) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Connect Google Account")
+                    }
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Requires calendar.readonly and calendar.events scopes.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // ── Tasks ─────────────────────────────────────────────────────────
-            SectionHeader("Tasks")
-            SectionCard {
-                SettingLabel("Google Tasks")
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Uses the same Google account as Calendar. Connect above to enable the Tasks card and let Ghost manage your task list.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-                SettingRow("Status", "Not connected")
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Connect your Google account in the Calendar section to enable Tasks.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
             Spacer(Modifier.height(8.dp))
@@ -476,28 +394,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
 }
 
 // ── Chip rows ─────────────────────────────────────────────────────────────────
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun StockChips(stocks: List<Pair<String, String>>, onRemove: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        stocks.forEach { (ticker, name) ->
-            InputChip(
-                selected = false,
-                onClick = {},
-                label = { Text(ticker) },
-                trailingIcon = {
-                    IconButton(
-                        onClick = { onRemove(ticker) },
-                        modifier = Modifier.size(18.dp)
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "Remove $ticker", modifier = Modifier.size(14.dp))
-                    }
-                }
-            )
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable

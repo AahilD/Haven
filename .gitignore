@@ -13,3 +13,11 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Secrets / credentials — never commit
+app/google-services.json
+app/client_secret_*.json
+eval-report.md
+
+# Machine-local IDE state
+/.idea/deviceManager.xml
