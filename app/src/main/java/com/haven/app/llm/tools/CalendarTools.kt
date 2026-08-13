@@ -66,10 +66,10 @@ class CalendarTools @Inject constructor(
                 CalendarEvent(
                     id = "",
                     title = args.getString("title"),
-                    description = args.optString("description", null),
+                    description = args.optString("description", "").ifBlank { null },
                     startTime = parseDate(args.getString("start_time")),
                     endTime = parseDate(args.getString("end_time")),
-                    location = args.optString("location", null),
+                    location = args.optString("location", "").ifBlank { null },
                     calendarName = null
                 )
             )

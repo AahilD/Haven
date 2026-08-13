@@ -4,6 +4,7 @@ import com.haven.app.llm.Tool
 import com.haven.app.llm.ToolCall
 import com.haven.app.llm.ToolResult
 import com.haven.app.llm.tools.CalendarTools
+import com.haven.app.llm.tools.NewsTools
 import com.haven.app.llm.tools.TaskTools
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -11,14 +12,16 @@ import javax.inject.Singleton
 @Singleton
 class ToolRegistry @Inject constructor(
     private val calendarTools: CalendarTools,
-    private val taskTools: TaskTools
+    private val taskTools: TaskTools,
+    private val newsTools: NewsTools
 ) {
     private val handlers: Map<String, suspend (String, String) -> String> = buildMap {
         CalendarTools.tools.forEach { put(it.name) { _, args -> calendarTools.handle(it.name, args) } }
         TaskTools.tools.forEach { put(it.name) { _, args -> taskTools.handle(it.name, args) } }
+        NewsTools.tools.forEach { put(it.name) { _, args -> newsTools.handle(it.name, args) } }
     }
 
-    val allTools: List<Tool> get() = CalendarTools.tools + TaskTools.tools
+    val allTools: List<Tool> get() = CalendarTools.tools + TaskTools.tools + NewsTools.tools
 
     suspend fun execute(call: ToolCall): ToolResult {
         val handler = handlers[call.functionName]

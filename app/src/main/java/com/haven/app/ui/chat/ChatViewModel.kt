@@ -49,10 +49,13 @@ class ChatViewModel @Inject constructor(
     val conversations: StateFlow<List<ConversationEntity>> = conversationDao.getAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private var lastUserText: String? = null
+
     private fun systemMessage() = ChatMessage(role = "system", content = SYSTEM_PROMPT)
 
     fun newConversation() {
         _activeConversationId.value = null
+        lastUserText = null
         _messages.value = listOf(systemMessage())
     }
 
@@ -60,6 +63,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             val history = messageDao.getForConversation(id).first()
             _activeConversationId.value = id
+            lastUserText = null
             _messages.value = listOf(systemMessage()) + history.map {
                 ChatMessage(role = it.role, content = it.content, providerName = it.providerName)
             }
@@ -73,8 +77,28 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    fun renameConversation(id: Long, title: String) {
+        if (title.isBlank()) return
+        viewModelScope.launch { conversationDao.updateTitle(id, title.take(50)) }
+    }
+
     fun sendMessage(text: String) {
+        lastUserText = text
         val withUserMessage = _messages.value + ChatMessage(role = "user", content = text)
+        runTurn(withUserMessage, text)
+    }
+
+    /** Retries the last failed turn: strips the trailing error bubble(s) and resends the same user text. */
+    fun retryLastMessage() {
+        val text = lastUserText ?: return
+        val withoutError = _messages.value.let { list ->
+            val cutIndex = list.indexOfLast { it.role == "user" && it.content == text }
+            if (cutIndex == -1) list else list.subList(0, cutIndex + 1)
+        }
+        runTurn(withoutError, text)
+    }
+
+    private fun runTurn(withUserMessage: List<ChatMessage>, userText: String) {
         _messages.value = withUserMessage
         _isLoading.value = true
 
@@ -86,27 +110,19 @@ class ChatViewModel @Inject constructor(
                 else -> null
             }
             if (provider == null) {
-                _messages.value = withUserMessage + ChatMessage(
-                    role = "assistant",
-                    content = "$providerName isn't wired up yet — switch to Claude or Gemini in Settings → Assistant."
-                )
-                _isLoading.value = false
+                fail(withUserMessage, "$providerName isn't wired up yet — switch to Claude or Gemini in Settings → Assistant.")
                 return@launch
             }
             val keyName = if (providerName == "Gemini") Keys.GEMINI else Keys.CLAUDE
             if (keystore.get(keyName).isNullOrBlank()) {
-                _messages.value = withUserMessage + ChatMessage(
-                    role = "assistant",
-                    content = "No API key set for $providerName. Add one in Settings → Assistant before chatting."
-                )
-                _isLoading.value = false
+                fail(withUserMessage, "No API key set for $providerName. Add one in Settings → Assistant before chatting.")
                 return@launch
             }
             runCatching { agent.run(provider, withUserMessage) }
                 .onSuccess { result ->
                     _messages.value = result
                     val assistantReply = result.lastOrNull { it.role == "assistant" }
-                    persistTurn(userText = text, assistantMessage = assistantReply)
+                    persistTurn(userText = userText, assistantMessage = assistantReply)
                 }
                 .onFailure {
                     val detail = if (it is HttpException) {
@@ -114,13 +130,15 @@ class ChatViewModel @Inject constructor(
                     } else it.message
                     android.util.Log.e("ChatViewModel", "agent.run failed", it)
                     android.util.Log.e("ChatViewModel", "error detail: $detail")
-                    _messages.value = withUserMessage + ChatMessage(
-                        role = "assistant",
-                        content = "Sorry, something went wrong: $detail"
-                    )
+                    fail(withUserMessage, "Sorry, something went wrong: $detail")
                 }
             _isLoading.value = false
         }
+    }
+
+    private fun fail(withUserMessage: List<ChatMessage>, content: String) {
+        _messages.value = withUserMessage + ChatMessage(role = "assistant", content = content, isError = true)
+        _isLoading.value = false
     }
 
     private suspend fun persistTurn(userText: String, assistantMessage: ChatMessage?) {

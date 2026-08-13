@@ -45,6 +45,8 @@ import com.haven.app.ui.cards.StocksCard
 import com.haven.app.ui.cards.TasksCard
 import com.haven.app.ui.cards.WeatherCard
 import com.haven.app.ui.chat.ChatOverlay
+import com.haven.app.data.model.NewsArticle
+import com.haven.app.ui.news.ArticleWebViewOverlay
 import java.util.Calendar
 
 @OptIn(ExperimentalPermissionsApi::class)
@@ -80,6 +82,7 @@ fun DashboardScreen(
     val stocksSize    by viewModel.stocksCardSize.collectAsStateWithLifecycle()
 
     var chatOpen by remember { mutableStateOf(false) }
+    var selectedArticle by remember { mutableStateOf<NewsArticle?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -124,7 +127,8 @@ fun DashboardScreen(
                         state = newsState,
                         size = newsSize,
                         onResize = { viewModel.setCardSize(CardType.NEWS, it) },
-                        onRetry = { viewModel.loadNews() }
+                        onRetry = { viewModel.loadNews() },
+                        onArticleClick = { selectedArticle = it }
                     )
                 }
                 item {
@@ -155,6 +159,11 @@ fun DashboardScreen(
         ChatOverlay(
             visible = chatOpen,
             onDismiss = { chatOpen = false }
+        )
+
+        ArticleWebViewOverlay(
+            article = selectedArticle,
+            onDismiss = { selectedArticle = null }
         )
     }
 }

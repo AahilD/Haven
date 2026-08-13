@@ -4,11 +4,8 @@ import com.haven.app.data.local.db.dao.NewsTopicsDao
 import com.haven.app.data.local.db.entity.NewsTopicEntity
 import com.haven.app.data.model.NewsArticle
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,12 +21,8 @@ class NewsRepository @Inject constructor(
         )
     }
 
-    // Expose topics so DashboardViewModel can flatMapLatest on it
+    // Expose topics so DashboardViewModel can react to topic changes
     fun getTopicsFlow(): Flow<List<NewsTopicEntity>> = topicsDao.getAll()
-
-    // Manual refresh trigger for the retry button
-    private val _refresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    fun triggerRefresh() { _refresh.tryEmit(Unit) }
 
     fun getNewsFlow(): Flow<Result<List<NewsArticle>>> = flow {
         try {

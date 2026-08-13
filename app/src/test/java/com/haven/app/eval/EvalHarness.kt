@@ -52,10 +52,18 @@ private val EVAL_CASES = listOf(
     EvalCase("How are you doing today?", null, "small talk — no tool needed")
 )
 
-private const val REPEATS = 3
-private const val CALL_SPACING_MS = 4500L   // stay under free-tier requests-per-minute limits
-private const val MAX_RETRIES = 3
-private const val RETRY_BACKOFF_MS = 8000L
+// This project's actual daily quota appears to be much smaller than Gemini's documented
+// 1,500 RPD free-tier default (likely a new/unverified-project throttle) — it's failed with
+// 429s after ~19-20 calls two days running. Default to 1 repeat (11 total calls, well under
+// that) so a full run completes; override with HAVEN_EVAL_REPEATS once the real daily budget
+// is confirmed (e.g. via Cloud Console > APIs & Services > Quotas) — repeats > 1 is needed to
+// measure consistency, not just accuracy.
+private val REPEATS = System.getenv("HAVEN_EVAL_REPEATS")?.toIntOrNull() ?: 1
+// Gemini free tier is 10 requests/minute. 7s spacing = ~8.6 calls/min, leaving headroom for
+// retries without tripping the RPM limit.
+private const val CALL_SPACING_MS = 7000L
+private const val MAX_RETRIES = 2
+private const val RETRY_BACKOFF_MS = 20000L
 
 class EvalHarness {
 

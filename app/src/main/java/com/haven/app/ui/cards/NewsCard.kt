@@ -2,6 +2,7 @@ package com.haven.app.ui.cards
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +39,8 @@ fun NewsCard(
     state: NewsUiState,
     size: CardSize,
     onResize: (CardSize) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onArticleClick: (NewsArticle) -> Unit
 ) {
     Surface(
         modifier = Modifier
@@ -53,9 +55,9 @@ fun NewsCard(
                 is NewsUiState.Loading -> NewsLoading()
                 is NewsUiState.Error   -> NewsError(state.message, onRetry)
                 is NewsUiState.Success -> when (size) {
-                    CardSize.SMALL  -> NewsSmall(state.articles)
-                    CardSize.MEDIUM -> NewsMedium(state.articles)
-                    CardSize.LARGE  -> NewsLarge(state.articles)
+                    CardSize.SMALL  -> NewsSmall(state.articles, onArticleClick)
+                    CardSize.MEDIUM -> NewsMedium(state.articles, onArticleClick)
+                    CardSize.LARGE  -> NewsLarge(state.articles, onArticleClick)
                 }
             }
             ResizeHandle(currentSize = size, onResize = onResize)
@@ -105,7 +107,7 @@ private fun NewsError(message: String, onRetry: () -> Unit) {
 // ── SMALL: 2 headlines ────────────────────────────────────────────────────────
 
 @Composable
-private fun NewsSmall(articles: List<NewsArticle>) {
+private fun NewsSmall(articles: List<NewsArticle>, onArticleClick: (NewsArticle) -> Unit) {
     Column(modifier = Modifier.padding(16.dp)) {
         Text(
             text = "News",
@@ -127,7 +129,10 @@ private fun NewsSmall(articles: List<NewsArticle>) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onArticleClick(article) }
                 )
                 Spacer(Modifier.height(6.dp))
             }
@@ -138,7 +143,7 @@ private fun NewsSmall(articles: List<NewsArticle>) {
 // ── MEDIUM: 5 headlines + source/time ────────────────────────────────────────
 
 @Composable
-private fun NewsMedium(articles: List<NewsArticle>) {
+private fun NewsMedium(articles: List<NewsArticle>, onArticleClick: (NewsArticle) -> Unit) {
     val timeFmt = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
 
     Column(modifier = Modifier.padding(16.dp)) {
@@ -157,7 +162,7 @@ private fun NewsMedium(articles: List<NewsArticle>) {
             )
         } else {
             articles.take(5).forEachIndexed { i, article ->
-                Column {
+                Column(modifier = Modifier.clickable { onArticleClick(article) }) {
                     Text(
                         text = article.title,
                         style = MaterialTheme.typography.bodyMedium,
@@ -196,7 +201,7 @@ private fun NewsMedium(articles: List<NewsArticle>) {
 // ── LARGE: full previews with description ────────────────────────────────────
 
 @Composable
-private fun NewsLarge(articles: List<NewsArticle>) {
+private fun NewsLarge(articles: List<NewsArticle>, onArticleClick: (NewsArticle) -> Unit) {
     val timeFmt = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
 
     Column(modifier = Modifier.padding(16.dp)) {
@@ -215,7 +220,7 @@ private fun NewsLarge(articles: List<NewsArticle>) {
             )
         } else {
             articles.take(5).forEachIndexed { i, article ->
-                Column {
+                Column(modifier = Modifier.clickable { onArticleClick(article) }) {
                     Text(
                         text = article.title,
                         style = MaterialTheme.typography.bodyMedium,

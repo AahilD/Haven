@@ -84,6 +84,7 @@ class DashboardViewModel @Inject constructor(
                 when (target) {
                     RefreshTarget.CALENDAR -> loadCalendar()
                     RefreshTarget.TASKS -> loadTasks()
+                    RefreshTarget.NEWS -> loadNews()
                 }
             }
         }
@@ -173,7 +174,7 @@ class DashboardViewModel @Inject constructor(
 
     suspend fun getEventsForMonth(monthOffset: Int): List<CalendarEvent> {
         if (!googleAuthManager.isSignedIn()) return emptyList()
-        return runCatching { calendarRepository.getEventsForMonth(monthOffset) }.getOrDefault(emptyList())
+        return calendarRepository.getEventsForMonth(monthOffset)
     }
 
     // ── Tasks ─────────────────────────────────────────────────────────────────

@@ -66,6 +66,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
     val weatherCity          by viewModel.weatherCity.collectAsStateWithLifecycle()
     val newsTopics          by viewModel.newsTopics.collectAsStateWithLifecycle()
     val googleAccountEmail  by viewModel.googleAccountEmail.collectAsStateWithLifecycle()
+    val signInError         by viewModel.signInError.collectAsStateWithLifecycle()
 
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -298,10 +299,18 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                     }
                 } else {
                     Button(
-                        onClick = { googleSignInLauncher.launch(viewModel.getSignInIntent()) },
+                        onClick = { viewModel.dismissSignInError(); googleSignInLauncher.launch(viewModel.getSignInIntent()) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Connect Google Account")
+                    }
+                    if (signInError != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Sign-in failed: $signInError",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
             }

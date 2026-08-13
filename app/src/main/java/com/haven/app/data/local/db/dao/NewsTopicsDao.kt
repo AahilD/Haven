@@ -18,4 +18,7 @@ interface NewsTopicsDao {
 
     @Delete
     suspend fun delete(topic: NewsTopicEntity)
+
+    @Query("DELETE FROM news_topics WHERE `query` = :query")
+    suspend fun deleteByQuery(query: String)
 }

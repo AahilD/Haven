@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-enum class RefreshTarget { CALENDAR, TASKS }
+enum class RefreshTarget { CALENDAR, TASKS, NEWS }
 
 /** Lets tool handlers (which mutate data via chat) tell the dashboard cards to reload. */
 @Singleton

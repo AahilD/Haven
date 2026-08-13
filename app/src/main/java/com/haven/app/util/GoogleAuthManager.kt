@@ -6,6 +6,8 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
 import com.google.api.services.calendar.CalendarScopes
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,13 +46,15 @@ class GoogleAuthManager @Inject constructor(
 
     fun getSignInIntent(): Intent = client.signInIntent
 
-    fun handleSignInResult(data: Intent?): GoogleSignInAccount? {
-        if (data == null) return null
+    fun handleSignInResult(data: Intent?): Result<GoogleSignInAccount> {
+        if (data == null) return Result.failure(IllegalStateException("Sign-in was cancelled"))
         return try {
             val task = GoogleSignIn.getSignedInAccountFromIntent(data)
-            task.result
+            Result.success(task.getResult(ApiException::class.java))
+        } catch (e: ApiException) {
+            Result.failure(IllegalStateException(GoogleSignInStatusCodes.getStatusCodeString(e.statusCode)))
         } catch (e: Exception) {
-            null
+            Result.failure(e)
         }
     }
 

@@ -15,7 +15,8 @@ data class ChatMessage(
     val role: String,           // "user", "assistant", "system", "tool"
     val content: String,
     val toolCalls: List<ToolCall>? = null,
-    val providerName: String? = null   // which LLMProvider produced this assistant message
+    val providerName: String? = null,  // which LLMProvider produced this assistant message
+    val isError: Boolean = false       // true for locally-generated error bubbles (not sent back to the LLM as real history)
 )
 
 data class ToolCall(

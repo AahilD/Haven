@@ -65,12 +65,25 @@ class SettingsViewModel @Inject constructor(
     )
     val googleAccountEmail: StateFlow<String?> = _googleAccountEmail.asStateFlow()
 
+    private val _signInError = MutableStateFlow<String?>(null)
+    val signInError: StateFlow<String?> = _signInError.asStateFlow()
+
     fun getSignInIntent(): Intent = googleAuthManager.getSignInIntent()
 
     fun handleSignInResult(data: Intent?) {
-        val account = googleAuthManager.handleSignInResult(data)
-        _googleAccountEmail.value = account?.email
-        viewModelScope.launch { prefs.saveGoogleAccountEmail(account?.email) }
+        googleAuthManager.handleSignInResult(data)
+            .onSuccess { account ->
+                _signInError.value = null
+                _googleAccountEmail.value = account.email
+                viewModelScope.launch { prefs.saveGoogleAccountEmail(account.email) }
+            }
+            .onFailure { e ->
+                _signInError.value = e.message ?: "Sign-in failed"
+            }
+    }
+
+    fun dismissSignInError() {
+        _signInError.value = null
     }
 
     fun signOutGoogle() {

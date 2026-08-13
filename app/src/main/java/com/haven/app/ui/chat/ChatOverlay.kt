@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,8 +31,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +44,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -159,9 +163,16 @@ fun ChatOverlay(
                         item {
                             GhostBubble("Hi Aahil! I'm Ghost. Ask me anything or tell me what to do.")
                         }
-                        items(visibleMessages) { msg ->
+                        itemsIndexed(visibleMessages) { index, msg ->
                             if (msg.role == "user") UserBubble(msg.content)
-                            else GhostBubble(msg.content, providerName = msg.providerName)
+                            else GhostBubble(
+                                text = msg.content,
+                                providerName = msg.providerName,
+                                isError = msg.isError,
+                                onRetry = if (msg.isError && index == visibleMessages.lastIndex) {
+                                    { viewModel.retryLastMessage() }
+                                } else null
+                            )
                         }
                         if (isLoading) {
                             item { GhostBubble("...") }
@@ -185,6 +196,7 @@ fun ChatOverlay(
                     activeConversationId = activeConversationId,
                     onSelect = { viewModel.switchConversation(it); historyOpen = false },
                     onDelete = { viewModel.deleteConversation(it) },
+                    onRename = { id, title -> viewModel.renameConversation(id, title) },
                     onNewChat = { viewModel.newConversation(); historyOpen = false },
                     onDismiss = { historyOpen = false }
                 )
@@ -200,11 +212,13 @@ private fun ChatHistorySheet(
     activeConversationId: Long?,
     onSelect: (Long) -> Unit,
     onDelete: (Long) -> Unit,
+    onRename: (Long, String) -> Unit,
     onNewChat: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState()
     val dateFmt = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
+    var renamingConversation by remember { mutableStateOf<ConversationEntity?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -264,6 +278,13 @@ private fun ChatHistorySheet(
                                 )
                             }
                             Row {
+                                IconButton(onClick = { renamingConversation = conversation }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Rename",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 IconButton(onClick = { onSelect(conversation.id) }) {
                                     Icon(
                                         imageVector = Icons.Default.History,
@@ -285,10 +306,47 @@ private fun ChatHistorySheet(
             }
         }
     }
+
+    renamingConversation?.let { conversation ->
+        RenameDialog(
+            initialTitle = conversation.title,
+            onConfirm = { newTitle -> onRename(conversation.id, newTitle); renamingConversation = null },
+            onDismiss = { renamingConversation = null }
+        )
+    }
 }
 
 @Composable
-private fun GhostBubble(text: String, providerName: String? = null) {
+private fun RenameDialog(initialTitle: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(initialTitle) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename conversation") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { if (text.isNotBlank()) onConfirm(text) }) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun GhostBubble(
+    text: String,
+    providerName: String? = null,
+    isError: Boolean = false,
+    onRetry: (() -> Unit)? = null
+) {
     Row(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -311,13 +369,22 @@ private fun GhostBubble(text: String, providerName: String? = null) {
         Column(modifier = Modifier.weight(1f, fill = false)) {
             Surface(
                 shape = RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
+                color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant
             ) {
-                Markdown(
-                    content = text,
-                    colors = markdownColor(text = MaterialTheme.colorScheme.onSurfaceVariant),
-                    modifier = Modifier.padding(12.dp)
-                )
+                if (isError) {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                } else {
+                    Markdown(
+                        content = text,
+                        colors = markdownColor(text = MaterialTheme.colorScheme.onSurfaceVariant),
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
             if (!providerName.isNullOrBlank()) {
                 Text(
@@ -326,6 +393,18 @@ private fun GhostBubble(text: String, providerName: String? = null) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 6.dp, top = 2.dp)
                 )
+            }
+            if (onRetry != null) {
+                TextButton(onClick = onRetry, modifier = Modifier.padding(start = 2.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Retry", style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }

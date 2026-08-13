@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,8 +65,20 @@ fun CalendarCard(
     // offset 0 reuses the already-loaded current-month data, other offsets are fetched on demand.
     var monthOffset by remember { mutableStateOf(0) }
     var navigatedMonthEvents by remember { mutableStateOf(currentMonthEvents) }
+    var isFetchingMonth by remember { mutableStateOf(false) }
+    var monthFetchError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(monthOffset, currentMonthEvents) {
-        navigatedMonthEvents = if (monthOffset == 0) currentMonthEvents else onFetchMonth(monthOffset)
+        if (monthOffset == 0) {
+            navigatedMonthEvents = currentMonthEvents
+            monthFetchError = null
+        } else {
+            isFetchingMonth = true
+            monthFetchError = null
+            runCatching { onFetchMonth(monthOffset) }
+                .onSuccess { navigatedMonthEvents = it }
+                .onFailure { monthFetchError = it.message ?: "Couldn't load this month" }
+            isFetchingMonth = false
+        }
     }
     val displayedEvents = if (size == CardSize.LARGE) navigatedMonthEvents else currentMonthEvents
 
@@ -89,7 +102,9 @@ fun CalendarCard(
                         events = navigatedMonthEvents,
                         monthOffset = monthOffset,
                         onOffsetChange = { monthOffset = it },
-                        onDayClick = { selectedDate = it }
+                        onDayClick = { selectedDate = it },
+                        isLoading = isFetchingMonth,
+                        error = monthFetchError
                     )
                 }
             }
@@ -387,7 +402,9 @@ private fun CalendarMonthView(
     events: List<CalendarEvent>,
     monthOffset: Int,
     onOffsetChange: (Int) -> Unit,
-    onDayClick: (Date) -> Unit
+    onDayClick: (Date) -> Unit,
+    isLoading: Boolean = false,
+    error: String? = null
 ) {
     val today = Calendar.getInstance()
     val monthFmt = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
@@ -429,6 +446,18 @@ private fun CalendarMonthView(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+        if (isLoading) {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        if (error != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Couldn't load this month: $error",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error
+            )
         }
         Spacer(Modifier.height(12.dp))
 
