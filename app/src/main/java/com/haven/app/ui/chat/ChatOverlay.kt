@@ -73,8 +73,6 @@ fun ChatOverlay(
     viewModel: ChatViewModel = hiltViewModel()
 ) {
     BackHandler(enabled = visible) { onDismiss() }
-    val messages by viewModel.messages.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
     val conversations by viewModel.conversations.collectAsState()
     val activeConversationId by viewModel.activeConversationId.collectAsState()
     var historyOpen by remember { mutableStateOf(false) }
@@ -146,48 +144,7 @@ fun ChatOverlay(
                     }
                 }
 
-                // Message list
-                val listState = rememberLazyListState()
-                val visibleMessages = messages.filter { it.role == "user" || (it.role == "assistant" && it.content.isNotBlank()) }
-                LaunchedEffect(visibleMessages.size) {
-                    if (visibleMessages.isNotEmpty()) listState.animateScrollToItem(visibleMessages.size - 1)
-                }
-                SelectionContainer(modifier = Modifier.weight(1f)) {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        state = listState,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        item {
-                            GhostBubble("Hi Aahil! I'm Ghost. Ask me anything or tell me what to do.")
-                        }
-                        itemsIndexed(visibleMessages) { index, msg ->
-                            if (msg.role == "user") UserBubble(msg.content)
-                            else GhostBubble(
-                                text = msg.content,
-                                providerName = msg.providerName,
-                                isError = msg.isError,
-                                onRetry = if (msg.isError && index == visibleMessages.lastIndex) {
-                                    { viewModel.retryLastMessage() }
-                                } else null
-                            )
-                        }
-                        if (isLoading) {
-                            item { GhostBubble("...") }
-                        }
-                    }
-                }
-
-                // Input bar
-                ChatInputBar(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .imePadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    onSend = { viewModel.sendMessage(it) }
-                )
+                ChatConversationBody(viewModel = viewModel, modifier = Modifier.weight(1f))
             }
 
             if (historyOpen) {
@@ -202,6 +159,56 @@ fun ChatOverlay(
                 )
             }
         }
+    }
+}
+
+/** The message list + input bar, with no header chrome — reused by [ChatOverlay] and the bubble/quick-access UI. */
+@Composable
+fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier) {
+    val messages by viewModel.messages.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        val listState = rememberLazyListState()
+        val visibleMessages = messages.filter { it.role == "user" || (it.role == "assistant" && it.content.isNotBlank()) }
+        LaunchedEffect(visibleMessages.size) {
+            if (visibleMessages.isNotEmpty()) listState.animateScrollToItem(visibleMessages.size - 1)
+        }
+        SelectionContainer(modifier = Modifier.weight(1f)) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    GhostBubble("Hi Aahil! I'm Ghost. Ask me anything or tell me what to do.")
+                }
+                itemsIndexed(visibleMessages) { index, msg ->
+                    if (msg.role == "user") UserBubble(msg.content)
+                    else GhostBubble(
+                        text = msg.content,
+                        providerName = msg.providerName,
+                        isError = msg.isError,
+                        onRetry = if (msg.isError && index == visibleMessages.lastIndex) {
+                            { viewModel.retryLastMessage() }
+                        } else null
+                    )
+                }
+                if (isLoading) {
+                    item { GhostBubble("...") }
+                }
+            }
+        }
+
+        ChatInputBar(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            onSend = { viewModel.sendMessage(it) }
+        )
     }
 }
 

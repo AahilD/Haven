@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.haven.app.data.local.db.dao.NewsTopicsDao
 import com.haven.app.data.local.db.entity.NewsTopicEntity
 import com.haven.app.data.local.prefs.HavenPreferences
+import com.haven.app.notification.GhostNotificationController
 import com.haven.app.ui.theme.ThemeChoice
 import com.haven.app.util.GoogleAuthManager
 import com.haven.app.util.KeystoreHelper
@@ -23,7 +24,8 @@ class SettingsViewModel @Inject constructor(
     private val prefs: HavenPreferences,
     private val keystore: KeystoreHelper,
     private val newsTopicsDao: NewsTopicsDao,
-    private val googleAuthManager: GoogleAuthManager
+    private val googleAuthManager: GoogleAuthManager,
+    private val notificationController: GhostNotificationController
 ) : ViewModel() {
 
     // ── Appearance ────────────────────────────────────────────────────────────
@@ -129,5 +131,15 @@ class SettingsViewModel @Inject constructor(
     fun saveApiKey(keyName: String, value: String) {
         if (value.isBlank()) keystore.delete(keyName)
         else keystore.save(keyName, value)
+    }
+
+    // ── Quick access (bubble + persistent notification) ─────────────────────────
+
+    val quickAccessEnabled: StateFlow<Boolean> = prefs.quickAccessEnabledFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setQuickAccessEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefs.saveQuickAccessEnabled(enabled) }
+        if (enabled) notificationController.show() else notificationController.dismiss()
     }
 }

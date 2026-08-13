@@ -27,9 +27,14 @@ class CalendarRepository @Inject constructor(
 
     suspend fun getTodayEvents(): List<CalendarEvent> = withContext(Dispatchers.IO) {
         if (!prepare()) return@withContext emptyList()
-        val now = System.currentTimeMillis()
-        val startOfDay = now - (now % 86_400_000)
-        val endOfDay = startOfDay + 86_400_000
+        val cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        val startOfDay = cal.timeInMillis
+        cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        val endOfDay = cal.timeInMillis
 
         service.events().list("primary")
             .setTimeMin(DateTime(startOfDay))

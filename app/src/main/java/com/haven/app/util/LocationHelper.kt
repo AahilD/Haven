@@ -20,7 +20,7 @@ class LocationHelper @Inject constructor(
         val result = client.getCurrentLocation(
             Priority.PRIORITY_BALANCED_POWER_ACCURACY,
             CancellationTokenSource().token
-        ).await()
+        ).await() ?: throw IllegalStateException("Location unavailable — check GPS/location services are enabled")
         return Pair(result.latitude, result.longitude)
     }
 }

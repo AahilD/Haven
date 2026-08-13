@@ -12,7 +12,9 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 
-private val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+// ThreadLocal — SimpleDateFormat isn't thread-safe and this app's coroutine dispatchers can
+// invoke tool handlers concurrently from different conversations (e.g. bubble reply + in-app chat).
+private val isoFormat = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US) }
 
 class CalendarTools @Inject constructor(
     private val repository: CalendarRepository,
@@ -85,7 +87,7 @@ class CalendarTools @Inject constructor(
         else -> JSONObject().put("error", "unknown tool: $functionName").toString()
     }
 
-    private fun parseDate(iso: String): Date = isoFormat.parse(iso) ?: Date()
+    private fun parseDate(iso: String): Date = isoFormat.get().parse(iso) ?: Date()
 
     private fun List<CalendarEvent>.toResultJson(): String {
         val events = JSONArray()
@@ -94,8 +96,8 @@ class CalendarTools @Inject constructor(
                 JSONObject()
                     .put("id", e.id)
                     .put("title", e.title)
-                    .put("start", isoFormat.format(e.startTime))
-                    .put("end", isoFormat.format(e.endTime))
+                    .put("start", isoFormat.get().format(e.startTime))
+                    .put("end", isoFormat.get().format(e.endTime))
                     .put("location", e.location ?: JSONObject.NULL)
             )
         }

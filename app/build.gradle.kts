@@ -127,7 +127,7 @@ dependencies {
     implementation(libs.accompanist.permissions)
 
     // LLM
-    implementation(libs.mediapipe.genai)
+    implementation(libs.litertlm.android)
     implementation(libs.google.generativeai)
 
     // Google APIs

@@ -1,5 +1,7 @@
 package com.haven.app.ui.settings
 
+import android.Manifest
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -34,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,10 +56,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.accompanist.permissions.ExperimentalPermissionsApi
+import com.google.accompanist.permissions.isGranted
+import com.google.accompanist.permissions.rememberPermissionState
 import com.haven.app.ui.theme.ThemeChoice
 import com.haven.app.util.Keys
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
     val theme                by viewModel.theme.collectAsStateWithLifecycle()
@@ -67,6 +73,11 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
     val newsTopics          by viewModel.newsTopics.collectAsStateWithLifecycle()
     val googleAccountEmail  by viewModel.googleAccountEmail.collectAsStateWithLifecycle()
     val signInError         by viewModel.signInError.collectAsStateWithLifecycle()
+    val quickAccessEnabled  by viewModel.quickAccessEnabled.collectAsStateWithLifecycle()
+
+    val notificationPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
+    } else null
 
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -381,6 +392,37 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── Quick Access ──────────────────────────────────────────────────
+            SectionHeader("Quick Access")
+            SectionCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SettingLabel("Bubble & persistent notification")
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Chat with Ghost from anywhere without opening Haven — a persistent notification with quick reply, and (if you enable bubbles for Haven in system settings) a floating chat bubble.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = quickAccessEnabled,
+                        onCheckedChange = { checked ->
+                            if (checked && notificationPermission != null && !notificationPermission.status.isGranted) {
+                                notificationPermission.launchPermissionRequest()
+                            }
+                            viewModel.setQuickAccessEnabled(checked)
+                        }
                     )
                 }
             }

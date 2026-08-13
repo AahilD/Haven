@@ -11,7 +11,8 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import javax.inject.Inject
 
-private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+// ThreadLocal — see CalendarTools.kt for why (SimpleDateFormat isn't thread-safe).
+private val dateFormat = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
 
 class TaskTools @Inject constructor(
     private val repository: TasksRepository,
@@ -73,7 +74,7 @@ class TaskTools @Inject constructor(
                     id = "",
                     title = args.getString("title"),
                     notes = args.optString("notes", "").ifBlank { null },
-                    due = args.optString("due", "").ifBlank { null }?.let { dateFormat.parse(it) },
+                    due = args.optString("due", "").ifBlank { null }?.let { dateFormat.get().parse(it) },
                     completed = false,
                     taskListId = "@default"
                 )
@@ -104,7 +105,7 @@ class TaskTools @Inject constructor(
                     .put("id", t.id)
                     .put("title", t.title)
                     .put("notes", t.notes ?: JSONObject.NULL)
-                    .put("due", t.due?.let { dateFormat.format(it) } ?: JSONObject.NULL)
+                    .put("due", t.due?.let { dateFormat.get().format(it) } ?: JSONObject.NULL)
                     .put("completed", t.completed)
                     .put("task_list_id", t.taskListId)
             )

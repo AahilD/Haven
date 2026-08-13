@@ -24,7 +24,7 @@ coroutinesPlayServices = "1.8.1"
 coroutinesAndroid = "1.8.1"
 hiltNavigationCompose = "1.2.0"
 accompanistPermissions = "0.37.0"
-mediapipe = "0.10.22"
+litertlm = "0.9.0-beta"
 generativeai = "0.9.0"
 googleApiClient = "2.2.0"
 googleServicesCalendar = "v3-rev20260225-2.0.0"
@@ -86,7 +86,7 @@ hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-com
 accompanist-permissions = { group = "com.google.accompanist", name = "accompanist-permissions", version.ref = "accompanistPermissions" }
 
 # LLM
-mediapipe-genai = { group = "com.google.mediapipe", name = "tasks-genai", version.ref = "mediapipe" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 google-generativeai = { group = "com.google.ai.client.generativeai", name = "generativeai", version.ref = "generativeai" }
 
 # Google APIs

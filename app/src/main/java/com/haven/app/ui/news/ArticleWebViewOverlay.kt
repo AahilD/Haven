@@ -1,5 +1,6 @@
 package com.haven.app.ui.news
 
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -92,7 +93,15 @@ fun ArticleWebViewOverlay(
                     factory = { context ->
                         WebView(context).apply {
                             settings.javaScriptEnabled = true
-                            webViewClient = WebViewClient()
+                            webViewClient = object : WebViewClient() {
+                                // Only allow navigation within http/https — blocks scheme
+                                // hijacking (intent://, file://, javascript:, etc.) from
+                                // article pages or their embedded content.
+                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                    val scheme = request.url.scheme?.lowercase()
+                                    return scheme != "http" && scheme != "https"
+                                }
+                            }
                         }
                     },
                     update = { webView ->

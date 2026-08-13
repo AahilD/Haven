@@ -1,7 +1,9 @@
 package com.haven.app.data.local.prefs
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.haven.app.ui.cards.CardSize
@@ -90,5 +92,25 @@ class HavenPreferences @Inject constructor(
 
     suspend fun saveCardSize(type: CardType, size: CardSize) {
         context.dataStore.edit { it[cardSizeKey(type)] = size.name }
+    }
+
+    // Quick access (bubble + persistent notification)
+    private val QUICK_ACCESS_ENABLED_KEY = booleanPreferencesKey("quick_access_enabled")
+    private val QUICK_ACCESS_CONVERSATION_ID_KEY = longPreferencesKey("quick_access_conversation_id")
+
+    val quickAccessEnabledFlow: Flow<Boolean> = context.dataStore.data.map {
+        it[QUICK_ACCESS_ENABLED_KEY] ?: false
+    }
+
+    suspend fun saveQuickAccessEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[QUICK_ACCESS_ENABLED_KEY] = enabled }
+    }
+
+    val quickAccessConversationIdFlow: Flow<Long?> = context.dataStore.data.map {
+        it[QUICK_ACCESS_CONVERSATION_ID_KEY]
+    }
+
+    suspend fun saveQuickAccessConversationId(id: Long) {
+        context.dataStore.edit { it[QUICK_ACCESS_CONVERSATION_ID_KEY] = id }
     }
 }

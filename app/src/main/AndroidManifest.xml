@@ -6,6 +6,15 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.GET_ACCOUNTS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Needed for DeviceTools.open_app to enumerate installed launchable apps on Android 11+ -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:name="com.haven.app.HavenApp"
@@ -18,6 +27,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Haven"
         android:enableOnBackInvokedCallback="true">
+
+        <!-- On-device GPU acceleration for Ghost (LiteRT-LM) on Android 12+ -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-car.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />
+
         <activity
             android:name="com.haven.app.MainActivity"
             android:exported="true"
@@ -29,6 +44,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Bubble/quick-access chat window — small, resizable window for the expanded bubble -->
+        <activity
+            android:name="com.haven.app.ui.chat.GhostBubbleActivity"
+            android:exported="false"
+            android:label="Ghost"
+            android:theme="@style/Theme.Haven"
+            android:resizeableActivity="true"
+            android:allowEmbedded="true"
+            android:documentLaunchMode="always" />
+
+        <receiver
+            android:name="com.haven.app.notification.GhostReplyReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>
