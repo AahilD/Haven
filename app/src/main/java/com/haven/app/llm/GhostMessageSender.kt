@@ -13,10 +13,24 @@ import com.haven.app.util.KeystoreHelper
 import com.haven.app.util.Keys
 import kotlinx.coroutines.flow.first
 import retrofit2.HttpException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 
-const val GHOST_SYSTEM_PROMPT =
+private const val GHOST_BASE_PROMPT =
     "You are Ghost, a helpful assistant inside the Haven app. Use tools to answer questions about the user's calendar and tasks."
+
+/**
+ * Current date/time, injected fresh into every request (not baked into a constant) so the model
+ * can actually resolve relative ranges like "next week" or "tomorrow" instead of falling back to
+ * whatever fixed-range tool it has (e.g. defaulting to "this month" when asked for "next week").
+ * Applies to every provider, not just Ghost — none of them had this before.
+ */
+fun ghostSystemPrompt(): String {
+    val fmt = SimpleDateFormat("EEEE, MMMM d, yyyy, h:mm a", Locale.getDefault())
+    return "$GHOST_BASE_PROMPT\n\nCurrent date and time: ${fmt.format(Date())}."
+}
 
 sealed interface SendResult {
     data class Success(val conversationId: Long, val assistantText: String, val providerName: String?) : SendResult
@@ -56,7 +70,7 @@ class GhostMessageSender @Inject constructor(
         }
 
         val history = conversationId?.let { messageDao.getForConversation(it).first() }.orEmpty()
-        val fullHistory = listOf(ChatMessage(role = "system", content = GHOST_SYSTEM_PROMPT)) +
+        val fullHistory = listOf(ChatMessage(role = "system", content = ghostSystemPrompt())) +
             history.map { ChatMessage(role = it.role, content = it.content, providerName = it.providerName) } +
             ChatMessage(role = "user", content = userText)
 

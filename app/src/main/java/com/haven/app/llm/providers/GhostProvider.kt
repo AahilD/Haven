@@ -12,7 +12,7 @@ import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.OpenApiTool
 import com.google.ai.edge.litertlm.tool
 import com.haven.app.llm.ChatMessage
-import com.haven.app.llm.GHOST_SYSTEM_PROMPT
+import com.haven.app.llm.ghostSystemPrompt
 import com.haven.app.llm.LLMProvider
 import com.haven.app.llm.LLMResponse
 import com.haven.app.llm.Tool
@@ -53,22 +53,29 @@ class GhostProvider @Inject constructor(
     override suspend fun chat(messages: List<ChatMessage>, tools: List<Tool>): LLMResponse = withContext(Dispatchers.IO) {
         val engine = ensureEngine()
 
-        val systemPrompt = messages.firstOrNull { it.role == "system" }?.content ?: GHOST_SYSTEM_PROMPT
+        val systemPrompt = messages.firstOrNull { it.role == "system" }?.content ?: ghostSystemPrompt()
         val history = messages.filter { it.role != "system" }
-        val newestUserIndex = history.indexOfLast { it.role == "user" }
-        check(newestUserIndex != -1) { "No user message to send" }
+        check(history.isNotEmpty()) { "No messages to send" }
 
-        val priorTurns = history.subList(0, newestUserIndex)
-        val newestUserText = history[newestUserIndex].content
+        // The message actually being "sent" this call is whatever is LAST in history — a fresh
+        // user question on a normal turn, or a tool result when HavenAgent is continuing after a
+        // tool call. Everything before it is seeded as context. (Bug found on-device: assuming
+        // "last user message" is always the one to send breaks tool continuations, since the last
+        // *user* message is stale by then — the real new content is the tool result after it,
+        // which was silently getting sliced off and the same stale question resent forever.)
+        val priorTurns = history.dropLast(1)
+        val lastTurn = history.last()
+        val lastNativeMessage = lastTurn.toSeedMessage()
+            ?: error("Ghost: last message (role=${lastTurn.role}) has nothing to send")
 
         val response = engine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(systemPrompt),
-                initialMessages = priorTurns.toSeedMessages(),
+                initialMessages = priorTurns.mapNotNull { it.toSeedMessage() },
                 tools = tools.map { tool(it.toOpenApiTool()) },
                 automaticToolCalling = false
             )
-        ).use { conversation -> conversation.sendMessage(newestUserText) }
+        ).use { conversation -> conversation.sendMessage(lastNativeMessage) }
 
         if (response.toolCalls.isNotEmpty()) {
             LLMResponse(
@@ -89,30 +96,45 @@ class GhostProvider @Inject constructor(
         engine?.let { return it }
         val modelFile = File(context.filesDir, "ghost/model.litertlm")
         check(modelFile.exists()) { "Ghost model not downloaded yet — expected at ${modelFile.absolutePath}" }
-        val eng = Engine(EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.CPU()))
-        eng.initialize()
+
+        // GPU was tried and reverted: it initializes fine but real-device testing showed it stuck
+        // for 4+ minutes on a single decode step (device visibly heating up the whole time —
+        // genuinely computing, not hung) — looks like a one-time GPU shader-compilation/weight-
+        // conversion cost with no progress signal, not something to surface to a chat UI as-is.
+        // CPU is slower per-token but predictable and already proven to complete in well under a
+        // minute. Worth revisiting GPU later with a proper "warming up" state and a background
+        // warm-up pass, not as a silent first-message surprise.
+        val eng = Engine(EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.CPU())).also { it.initialize() }
         engine = eng
         return eng
     }
 
-    /**
-     * Only simple user/assistant text turns are replayed (Haven's DB only persists final text,
-     * never intermediate tool-call round-trips — see GhostMessageSender). Assistant messages that
-     * were pure tool-calls with no final text (blank content) are skipped rather than inserting
-     * an empty turn.
-     */
-    private fun List<ChatMessage>.toSeedMessages(): List<Message> = mapNotNull { msg ->
-        when (msg.role) {
-            "user" -> Message.user(msg.content)
-            "assistant" -> msg.content.takeIf { it.isNotBlank() }?.let { Message.model(it) }
-            else -> null
+    /** Converts one Haven ChatMessage (user/assistant-with-toolCalls/tool-result) into LiteRT-LM's native Message shape. */
+    private fun ChatMessage.toSeedMessage(): Message? = when (role) {
+        "user" -> Message.user(content)
+        "assistant" -> {
+            val nativeToolCalls = toolCalls?.map { com.google.ai.edge.litertlm.ToolCall(it.functionName, parseArgs(it.arguments)) }.orEmpty()
+            if (content.isBlank() && nativeToolCalls.isEmpty()) null
+            else Message.model(Contents.of(content), nativeToolCalls)
+        }
+        "tool" -> {
+            val toolName = toolCalls?.firstOrNull()?.functionName ?: return null
+            Message.tool(Contents.of(listOf(Content.ToolResponse(toolName, content))))
+        }
+        else -> null
+    }
+
+    private fun parseArgs(json: String): Map<String, Any?> {
+        val obj = JSONObject(json)
+        return obj.keys().asSequence().associateWith { key ->
+            obj.get(key).takeIf { it != JSONObject.NULL }
         }
     }
 
     private fun Tool.toOpenApiTool(): OpenApiTool = object : OpenApiTool {
         override fun getToolDescriptionJsonString(): String =
             JSONObject()
-                .put("operationId", name)
+                .put("name", name)
                 .put("description", description)
                 .put("parameters", mapToJson(parameters))
                 .toString()

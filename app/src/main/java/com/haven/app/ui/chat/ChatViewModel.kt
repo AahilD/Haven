@@ -7,7 +7,7 @@ import com.haven.app.data.local.db.dao.MessageDao
 import com.haven.app.data.local.db.entity.ConversationEntity
 import com.haven.app.data.local.prefs.HavenPreferences
 import com.haven.app.llm.ChatMessage
-import com.haven.app.llm.GHOST_SYSTEM_PROMPT
+import com.haven.app.llm.ghostSystemPrompt
 import com.haven.app.llm.GhostMessageSender
 import com.haven.app.llm.SendResult
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,7 +42,7 @@ class ChatViewModel @Inject constructor(
     private var lastUserText: String? = null
     private var isQuickAccessSession = false
 
-    private fun systemMessage() = ChatMessage(role = "system", content = GHOST_SYSTEM_PROMPT)
+    private fun systemMessage() = ChatMessage(role = "system", content = ghostSystemPrompt())
 
     fun newConversation() {
         _activeConversationId.value = null
