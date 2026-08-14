@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -31,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -38,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -364,11 +367,13 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                     }
                 }
 
-                if (llmProvider != "Ghost") {
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(12.dp))
 
+                if (llmProvider == "Ghost") {
+                    GhostModelSection(viewModel)
+                } else {
                     val (keyName, placeholder) = when (llmProvider) {
                         "Gemini" -> Keys.GEMINI to "AIza..."
                         "Claude" -> Keys.CLAUDE to "sk-ant-..."
@@ -511,6 +516,94 @@ private fun SettingRow(label: String, value: String) {
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun GhostModelSection(viewModel: SettingsViewModel) {
+    val state by viewModel.ghostModelState.collectAsStateWithLifecycle()
+    var showCellularWarning by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    fun requestDownload() {
+        if (viewModel.isOnWifi()) viewModel.startGhostModelDownload()
+        else showCellularWarning = true
+    }
+
+    when (val s = state) {
+        is com.haven.app.llm.GhostModelState.NotDownloaded -> {
+            Text(
+                "Ghost's model (~2.6GB) isn't downloaded yet — needed to chat on-device.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = { requestDownload() }, modifier = Modifier.fillMaxWidth()) {
+                Text("Download Ghost model")
+            }
+        }
+        is com.haven.app.llm.GhostModelState.Downloading -> {
+            val progress = if (s.totalBytes > 0) s.downloadedBytes.toFloat() / s.totalBytes else 0f
+            Text(
+                "Downloading Ghost model… ${(progress * 100).toInt()}% (${s.downloadedBytes / 1_000_000}MB / ${s.totalBytes / 1_000_000}MB)",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { viewModel.cancelGhostModelDownload() }) { Text("Cancel") }
+        }
+        is com.haven.app.llm.GhostModelState.Downloaded -> {
+            SettingRow("Ghost model", "Downloaded (${s.sizeBytes / 1_000_000}MB)")
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { showDeleteConfirm = true }) { Text("Delete model") }
+        }
+        is com.haven.app.llm.GhostModelState.Failed -> {
+            Text(
+                "Download failed: ${s.message}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = { requestDownload() }, modifier = Modifier.fillMaxWidth()) {
+                Text("Retry download")
+            }
+        }
+    }
+
+    if (showCellularWarning) {
+        AlertDialog(
+            onDismissRequest = { showCellularWarning = false },
+            title = { Text("Not on Wi-Fi") },
+            text = { Text("Ghost's model is ~2.6GB. Downloading over cellular data may use a large portion of your data plan. Continue anyway?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCellularWarning = false
+                    viewModel.startGhostModelDownload()
+                }) { Text("Download anyway") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCellularWarning = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete Ghost model?") },
+            text = { Text("This removes the ~2.6GB model from your device. You'll need to download it again to use Ghost.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    viewModel.deleteGhostModel()
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 

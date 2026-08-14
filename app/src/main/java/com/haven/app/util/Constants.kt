@@ -5,6 +5,10 @@ object ApiConstants {
     const val STOCKS_BASE_URL  = "https://api.polygon.io/"
     const val CLAUDE_BASE_URL  = "https://api.anthropic.com/"
     const val GEMINI_BASE_URL  = "https://generativelanguage.googleapis.com/"
+
+    // Public, unauthenticated — Google's official litert-community org. ~2.6GB.
+    const val GHOST_MODEL_URL =
+        "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
 }
 
 object Keys {

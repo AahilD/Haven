@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.haven.app.data.local.db.dao.NewsTopicsDao
 import com.haven.app.data.local.db.entity.NewsTopicEntity
 import com.haven.app.data.local.prefs.HavenPreferences
+import com.haven.app.llm.GhostModelDownloader
+import com.haven.app.llm.GhostModelState
 import com.haven.app.notification.GhostNotificationController
 import com.haven.app.ui.theme.ThemeChoice
 import com.haven.app.util.GoogleAuthManager
@@ -25,7 +27,8 @@ class SettingsViewModel @Inject constructor(
     private val keystore: KeystoreHelper,
     private val newsTopicsDao: NewsTopicsDao,
     private val googleAuthManager: GoogleAuthManager,
-    private val notificationController: GhostNotificationController
+    private val notificationController: GhostNotificationController,
+    private val ghostModelDownloader: GhostModelDownloader
 ) : ViewModel() {
 
     // ── Appearance ────────────────────────────────────────────────────────────
@@ -142,4 +145,19 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.saveQuickAccessEnabled(enabled) }
         if (enabled) notificationController.show() else notificationController.dismiss()
     }
+
+    // ── Ghost model download ─────────────────────────────────────────────────────
+
+    val ghostModelState: StateFlow<GhostModelState> = ghostModelDownloader.state
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GhostModelState.NotDownloaded)
+
+    fun isOnWifi(): Boolean = ghostModelDownloader.isOnWifi()
+
+    fun startGhostModelDownload() {
+        viewModelScope.launch { ghostModelDownloader.download() }
+    }
+
+    fun cancelGhostModelDownload() = ghostModelDownloader.cancelDownload()
+
+    fun deleteGhostModel() = ghostModelDownloader.deleteModel()
 }
