@@ -531,28 +531,21 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
             // ── Web Search ────────────────────────────────────────────────────
             SectionHeader("Web Search")
             SectionCard {
-                SettingLabel("Google Custom Search")
+                SettingLabel("Brave Search")
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Lets Ghost search the web and read real results instead of just answering from what it already knows. " +
-                        "Get a free API key at console.cloud.google.com and a Search Engine ID at programmablesearchengine.google.com " +
-                        "(100 free searches/day).",
+                    "Lets Ghost search the web and read real results instead of only answering from what it already knows. " +
+                        "Get a free key at brave.com/search/api (2,000 searches/month). Leave blank to turn search off — " +
+                        "Ghost then answers from its own knowledge and won't offer to search.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(12.dp))
                 ApiKeyField(
-                    label = "Search API Key",
-                    placeholder = "AIza...",
-                    initialValue = viewModel.getApiKey(Keys.GOOGLE_SEARCH_API_KEY),
-                    onSave = { viewModel.saveApiKey(Keys.GOOGLE_SEARCH_API_KEY, it) }
-                )
-                Spacer(Modifier.height(8.dp))
-                ApiKeyField(
-                    label = "Search Engine ID (cx)",
-                    placeholder = "e.g. a1b2c3d4e5f6g7h8i",
-                    initialValue = viewModel.getApiKey(Keys.GOOGLE_SEARCH_CX),
-                    onSave = { viewModel.saveApiKey(Keys.GOOGLE_SEARCH_CX, it) }
+                    label = "Brave Search API Key",
+                    placeholder = "BSA...",
+                    initialValue = viewModel.getApiKey(Keys.BRAVE_SEARCH_API_KEY),
+                    onSave = { viewModel.saveApiKey(Keys.BRAVE_SEARCH_API_KEY, it) }
                 )
             }
 

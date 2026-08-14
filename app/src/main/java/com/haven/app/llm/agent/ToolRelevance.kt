@@ -49,9 +49,21 @@ object ToolRelevance {
         "preferences", "my name", "call me"
     )
 
+    // Broader than the other groups on purpose. The others describe *actions* the user names
+    // ("calendar", "task", "call"), which keywords catch well. Search is different: whether it's
+    // needed depends on whether the model already knows the answer, which no keyword can determine.
+    // "you should have access to the web now can you tell me about MKBHD" matched nothing here and
+    // got no search tool at all — so this list covers web-intent phrasing and "tell me about X"
+    // openers, and errs toward offering the single search tool (~90 tokens) rather than missing.
     private val searchWords = setOf(
-        "search", "look up", "lookup", "google", "browse", "latest", "current", "recent",
-        "news", "today", "price", "stock", "weather", "who won", "released"
+        "search", "look up", "lookup", "google", "browse", "web", "internet", "online",
+        "latest", "current", "recent", "news", "today", "price", "stock", "weather",
+        "who won", "released", "who is", "who's", "what's happening", "find out",
+        "tell me about", "tell me more", "what is going on", "up to date", "up-to-date",
+        // Naming the source is about as explicit as intent gets. "can you use Wikipedia to tell me
+        // more about glucose" matched nothing and got zero tools, so Ghost answered "I do not have
+        // the capability to browse external websites" while holding an unused wikipedia_lookup.
+        "wikipedia", "wiki", "encyclopedia", "look it up", "search for"
     )
 
     // First-person phrasing is a strong signal the question is about the user's own data, which is
@@ -104,7 +116,7 @@ object ToolRelevance {
         "follow_topic", "unfollow_topic", "list_followed_topics" -> NEWS
         "open_app", "call_number", "send_text", "media_control", "set_alarm", "set_timer" -> DEVICE
         "remember", "list_memories", "search_memories", "forget" -> MEMORY
-        "web_search" -> SEARCH
+        "web_search", "wikipedia_lookup" -> SEARCH
         else -> ""
     }
 }

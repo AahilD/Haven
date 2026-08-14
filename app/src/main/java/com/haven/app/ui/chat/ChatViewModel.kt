@@ -69,7 +69,7 @@ class ChatViewModel @Inject constructor(
             _activeConversationId.value = id
             lastUserText = null
             _messages.value = listOf(systemMessage()) + history.map {
-                ChatMessage(role = it.role, content = it.content, providerName = it.providerName, durationMs = it.durationMs)
+                ChatMessage(role = it.role, content = it.content, providerName = it.providerName, durationMs = it.durationMs, source = it.source)
             }
             if (!isQuickAccessSession) prefs.saveActiveConversationId(id)
         }
@@ -133,7 +133,8 @@ class ChatViewModel @Inject constructor(
                         role = "assistant",
                         content = result.assistantText,
                         providerName = result.providerName,
-                        durationMs = result.durationMs
+                        durationMs = result.durationMs,
+                        source = result.source
                     )
                 }
                 is SendResult.Failed -> {

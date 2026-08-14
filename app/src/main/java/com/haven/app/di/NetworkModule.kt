@@ -6,6 +6,7 @@ import com.haven.app.data.remote.gemini.GeminiApi
 import com.haven.app.data.remote.stocks.StocksApi
 import com.haven.app.data.remote.weather.WeatherApi
 import com.haven.app.data.remote.websearch.WebSearchApi
+import com.haven.app.data.remote.wiki.WikipediaApi
 import com.haven.app.util.ApiConstants
 import com.haven.app.util.KeystoreHelper
 import com.haven.app.util.Keys
@@ -136,12 +137,12 @@ object NetworkModule {
     @Named("websearch")
     fun provideWebSearchOkHttp(keystoreHelper: KeystoreHelper): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor { chain ->
-            val original = chain.request()
-            val url = original.url.newBuilder()
-                .addQueryParameter("key", keystoreHelper.get(Keys.GOOGLE_SEARCH_API_KEY).orEmpty())
-                .addQueryParameter("cx", keystoreHelper.get(Keys.GOOGLE_SEARCH_CX).orEmpty())
+            // Brave authenticates with a header token; Accept is required or it 406s.
+            val request = chain.request().newBuilder()
+                .addHeader("X-Subscription-Token", keystoreHelper.get(Keys.BRAVE_SEARCH_API_KEY).orEmpty())
+                .addHeader("Accept", "application/json")
                 .build()
-            chain.proceed(original.newBuilder().url(url).build())
+            chain.proceed(request)
         }
         .build()
 
@@ -150,7 +151,7 @@ object NetworkModule {
     @Named("websearch")
     fun provideWebSearchRetrofit(@Named("websearch") okHttp: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
-            .baseUrl(ApiConstants.GOOGLE_SEARCH_BASE_URL)
+            .baseUrl(ApiConstants.BRAVE_SEARCH_BASE_URL)
             .client(okHttp)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
@@ -159,4 +160,32 @@ object NetworkModule {
     @Singleton
     fun provideWebSearchApi(@Named("websearch") retrofit: Retrofit): WebSearchApi =
         retrofit.create(WebSearchApi::class.java)
+
+    @Provides
+    @Singleton
+    @Named("wiki")
+    fun provideWikiOkHttp(): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            // Wikipedia asks API clients to identify themselves; anonymous clients get throttled.
+            val request = chain.request().newBuilder()
+                .addHeader("User-Agent", "HavenApp/1.0 (personal dashboard; on-device assistant)")
+                .build()
+            chain.proceed(request)
+        }
+        .build()
+
+    @Provides
+    @Singleton
+    @Named("wiki")
+    fun provideWikiRetrofit(@Named("wiki") okHttp: OkHttpClient, moshi: Moshi): Retrofit =
+        Retrofit.Builder()
+            .baseUrl(ApiConstants.WIKIPEDIA_BASE_URL)
+            .client(okHttp)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideWikipediaApi(@Named("wiki") retrofit: Retrofit): WikipediaApi =
+        retrofit.create(WikipediaApi::class.java)
 }

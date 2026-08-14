@@ -9,6 +9,7 @@ import com.haven.app.llm.tools.GhostMemoryTools
 import com.haven.app.llm.tools.NewsTools
 import com.haven.app.llm.tools.TaskTools
 import com.haven.app.llm.tools.WebSearchTools
+import com.haven.app.llm.tools.WikiTools
 import com.haven.app.util.KeystoreHelper
 import com.haven.app.util.Keys
 import org.json.JSONObject
@@ -23,7 +24,8 @@ class ToolRegistry @Inject constructor(
     private val newsTools: NewsTools,
     private val deviceTools: DeviceTools,
     private val ghostMemoryTools: GhostMemoryTools,
-    private val webSearchTools: WebSearchTools
+    private val webSearchTools: WebSearchTools,
+    private val wikiTools: WikiTools
 ) {
     private val handlers: Map<String, suspend (String, String) -> String> = buildMap {
         CalendarTools.tools.forEach { put(it.name) { _, args -> calendarTools.handle(it.name, args) } }
@@ -32,6 +34,7 @@ class ToolRegistry @Inject constructor(
         DeviceTools.tools.forEach { put(it.name) { _, args -> deviceTools.handle(it.name, args) } }
         GhostMemoryTools.tools.forEach { put(it.name) { _, args -> ghostMemoryTools.handle(it.name, args) } }
         WebSearchTools.tools.forEach { put(it.name) { _, args -> webSearchTools.handle(it.name, args) } }
+        WikiTools.tools.forEach { put(it.name) { _, args -> wikiTools.handle(it.name, args) } }
     }
 
     /**
@@ -42,11 +45,11 @@ class ToolRegistry @Inject constructor(
      * offering one whose credentials are missing anyway.
      */
     private val webSearchConfigured: Boolean
-        get() = !keystore.get(Keys.GOOGLE_SEARCH_API_KEY).isNullOrBlank() &&
-            !keystore.get(Keys.GOOGLE_SEARCH_CX).isNullOrBlank()
+        get() = !keystore.get(Keys.BRAVE_SEARCH_API_KEY).isNullOrBlank()
 
     val allTools: List<Tool> get() = CalendarTools.tools + TaskTools.tools + NewsTools.tools + DeviceTools.tools +
-        GhostMemoryTools.tools + (if (webSearchConfigured) WebSearchTools.tools else emptyList())
+        GhostMemoryTools.tools + WikiTools.tools +
+        (if (webSearchConfigured) WebSearchTools.tools else emptyList())
 
     suspend fun execute(call: ToolCall): ToolResult {
         val handler = handlers[call.functionName]

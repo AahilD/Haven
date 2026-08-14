@@ -208,6 +208,7 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
                     else GhostBubble(
                         text = msg.content,
                         providerName = msg.providerName,
+                        source = msg.source,
                         durationMs = msg.durationMs,
                         isError = msg.isError,
                         onRetry = if (msg.isError && index == visibleMessages.lastIndex) {
@@ -374,6 +375,7 @@ private fun RenameDialog(initialTitle: String, onConfirm: (String) -> Unit, onDi
 private fun GhostBubble(
     text: String,
     providerName: String? = null,
+    source: String? = null,
     durationMs: Long? = null,
     isError: Boolean = false,
     onRetry: (() -> Unit)? = null
@@ -406,9 +408,14 @@ private fun GhostBubble(
                 )
             }
             if (!providerName.isNullOrBlank()) {
-                val durationLabel = durationMs?.let { " · %.1fs".format(it / 1000f) }.orEmpty()
+                // provider · where the answer came from · how long it took
+                val meta = listOfNotNull(
+                    providerName,
+                    source?.takeIf { it.isNotBlank() },
+                    durationMs?.let { "%.1fs".format(it / 1000f) }
+                ).joinToString(" · ")
                 Text(
-                    text = "$providerName$durationLabel",
+                    text = meta,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp)

@@ -42,15 +42,21 @@ class WebSearchTools @Inject constructor(
             try {
                 val response = api.search(args.getString("query"))
                 val results = JSONArray()
-                response.items.orEmpty().take(5).forEach { item ->
+                response.web?.results.orEmpty().take(5).forEach { item ->
                     results.put(
                         JSONObject()
-                            .put("title", item.title)
-                            .put("snippet", item.snippet)
-                            .put("link", item.link)
+                            .put("title", item.title.orEmpty().stripHtml())
+                            .put("snippet", item.description.orEmpty().stripHtml())
+                            .put("link", item.url.orEmpty())
                     )
                 }
-                JSONObject().put("results", results).toString()
+                if (results.length() == 0) {
+                    JSONObject().put("results", results)
+                        .put("note", "No results found. Answer from your own knowledge if you can.")
+                        .toString()
+                } else {
+                    JSONObject().put("results", results).toString()
+                }
             } catch (e: Exception) {
                 val detail = if (e is HttpException) e.response()?.errorBody()?.string() ?: e.message() else e.message
                 Log.e("WebSearchTools", "web_search failed: $detail", e)
@@ -61,10 +67,27 @@ class WebSearchTools @Inject constructor(
                 JSONObject().put(
                     "error",
                     "Web search is unavailable ($detail). Answer from your own knowledge instead, and only mention " +
-                        "the search problem if the question genuinely needs up-to-date information you don't have."
+                        "the search problem if the question genuinely needs up-to-date information you don't have. " +
+                        "Do not claim you are searching."
                 ).toString()
             }
         }
         else -> JSONObject().put("error", "unknown tool: $functionName").toString()
     }
+
+    /**
+     * Brave wraps query matches in `<strong>` tags for UI highlighting — noise the model has to
+     * read past, and it showed up verbatim in results like
+     * "known professionally as <strong>MKBHD</strong>". Also decodes the handful of entities that
+     * actually appear in snippets.
+     */
+    private fun String.stripHtml(): String =
+        replace(Regex("<[^>]*>"), "")
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&nbsp;", " ")
+            .trim()
 }

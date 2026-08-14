@@ -193,7 +193,19 @@ class GhostProvider @Inject constructor(
     private fun Message.extractText(): String? =
         contents.contents.filterIsInstance<Content.Text>()
             .joinToString("") { it.text }
+            .stripSelfPrefix()
             .ifBlank { null }
+
+    /**
+     * Drops a leading "Ghost:" / "Ghost -" the model sometimes writes for itself.
+     *
+     * It shows up mostly in fresh conversations, where an empty context seems to read as a
+     * transcript to continue rather than a reply to write. The UI already labels who is speaking,
+     * so the prefix is pure noise — and stripping it here keeps it out of the DB too, rather than
+     * hiding it at render time and leaving it in the stored history the model later reads back.
+     */
+    private fun String.stripSelfPrefix(): String =
+        replace(Regex("^\\s*Ghost\\s*[:\\-—]\\s*", RegexOption.IGNORE_CASE), "")
 
     private fun ensureEngine(): Engine {
         engine?.let { return it }

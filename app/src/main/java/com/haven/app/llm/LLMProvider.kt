@@ -17,7 +17,8 @@ data class ChatMessage(
     val toolCalls: List<ToolCall>? = null,
     val providerName: String? = null,  // which LLMProvider produced this assistant message
     val isError: Boolean = false,      // true for locally-generated error bubbles (not sent back to the LLM as real history)
-    val durationMs: Long? = null       // wall-clock time to produce this assistant message, including any tool round-trips
+    val durationMs: Long? = null,      // wall-clock time to produce this assistant message, including any tool round-trips
+    val source: String? = null         // where the answer came from: "Search", "Wiki", "Model", "Calendar"…
 )
 
 data class ToolCall(

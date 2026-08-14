@@ -20,17 +20,26 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 
+/**
+ * Deliberately does NOT enumerate individual tools.
+ *
+ * It used to describe web_search and the memory tools by name, which broke once tools became
+ * per-turn (see ToolRelevance): the prompt promised capabilities that weren't in that turn's tool
+ * list, and Gemma answered "I do have access to a web search tool... let me search for MKBHD now"
+ * while holding zero tools. Every tool already carries its own description, so restating them here
+ * was both redundant and a source of hallucinated capability.
+ *
+ * Keeping it tool-agnostic also keeps it *static*, which matters because this text is the cached
+ * prefix for GhostProvider's session reuse — and shorter, since it's prefilled on every miss.
+ */
 private const val GHOST_BASE_PROMPT =
-    "You are Ghost, a helpful assistant inside the Haven app. Use tools to answer questions about the user's calendar and tasks. " +
-        "web_search returns real results (title, snippet, link) for you to read — use it for anything current or specific you " +
-        "don't already know confidently, then answer in your own words using what you found. If it returns an error saying " +
-        "search isn't set up, tell the user to add a Search API key in Settings, don't just say you can't search. " +
-        "You have persistent memory tools (list_memories, search_memories, remember, forget) for facts and preferences about " +
-        "the user. Call search_memories or list_memories when personal context might change your answer — don't assume you " +
-        "know nothing about the user just because this conversation is new. Call remember when the user shares something worth " +
-        "keeping for future conversations, and forget if they say something you remembered is no longer true. " +
+    "You are Ghost, a helpful assistant inside the Haven app. " +
+        "Use the tools available to you when they're relevant, and answer directly from your own " +
+        "knowledge when they aren't. Never claim to be using a tool you haven't been given. " +
         "Write in plain text and markdown only — never LaTeX or math delimiters like $...$ or \\(...\\); " +
-        "write 7 × 7 = 49, not $7\\times 7 = 49$."
+        "write 7 × 7 = 49, not $7\\times 7 = 49$. " +
+        "Answer in a few sentences unless the user asks for detail — every extra sentence is " +
+        "noticeably slower to generate on-device."
 
 /**
  * Current date/time, injected fresh into every request (not baked into a constant) so the model
@@ -47,7 +56,29 @@ fun ghostSystemPrompt(memoryCount: Int = 0): String {
     val fmt = SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault())
     val memoryNote = if (memoryCount > 0) "\n\nYou have $memoryCount saved memories about the user." else ""
     return "$GHOST_BASE_PROMPT\n\nCurrent date: ${fmt.format(Date())} (${timeOfDay()})." +
-        " If you need the exact time, say so rather than guessing.$memoryNote"
+        " If you need the exact time, say so rather than guessing." +
+        "\nThe next seven days are: ${upcomingDays()}." +
+        " Use these dates directly — do not count forward yourself.$memoryNote"
+}
+
+/**
+ * The next seven days spelled out, e.g. "Sat Aug 15, Sun Aug 16, Wed Aug 19…".
+ *
+ * Gemma 4 E2B cannot reliably do calendar arithmetic. Asked to add a task for "next Wednesday" on
+ * Friday 14 August it produced "Wednesday, August 28" — both the wrong date (the 19th) and the
+ * wrong weekday (the 28th is a Friday), then wrote that straight into Google Tasks. Wrong data in a
+ * real calendar is worse than a slow answer, and no amount of prompt wording fixes arithmetic.
+ *
+ * Listing the dates turns the computation into a lookup. Costs ~120 characters, and changes once a
+ * day — so unlike a clock time it barely disturbs GhostProvider's cached prefix.
+ */
+private fun upcomingDays(): String {
+    val fmt = SimpleDateFormat("EEE MMM d", Locale.getDefault())
+    val cal = Calendar.getInstance()
+    return (1..7).joinToString(", ") {
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+        fmt.format(cal.time)
+    }
 }
 
 /**
@@ -75,7 +106,8 @@ sealed interface SendResult {
         val conversationId: Long,
         val assistantText: String,
         val providerName: String?,
-        val durationMs: Long? = null
+        val durationMs: Long? = null,
+        val source: String? = null
     ) : SendResult
     data class Failed(val message: String) : SendResult
 }
@@ -126,7 +158,7 @@ class GhostMessageSender @Inject constructor(
                     val durationMs = System.currentTimeMillis() - startTime
                     val assistantReply = result.lastOrNull { it.role == "assistant" }?.copy(durationMs = durationMs)
                     val resolvedId = persistTurn(conversationId, userText, assistantReply)
-                    SendResult.Success(resolvedId, assistantReply?.content.orEmpty(), assistantReply?.providerName, durationMs)
+                    SendResult.Success(resolvedId, assistantReply?.content.orEmpty(), assistantReply?.providerName, durationMs, assistantReply?.source)
                 },
                 onFailure = {
                     val detail = if (it is HttpException) {
@@ -155,7 +187,8 @@ class GhostMessageSender @Inject constructor(
                     content = assistantMessage.content,
                     providerName = assistantMessage.providerName,
                     timestamp = now,
-                    durationMs = assistantMessage.durationMs
+                    durationMs = assistantMessage.durationMs,
+                    source = assistantMessage.source
                 )
             )
         }
