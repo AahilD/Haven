@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -35,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -77,6 +75,7 @@ import com.haven.app.ui.theme.Motion
 import com.haven.app.util.LatexSanitizer
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -182,13 +181,28 @@ fun ChatOverlay(
 fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val streamingText by viewModel.streamingText.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxWidth()) {
         val listState = rememberLazyListState()
         val visibleMessages = messages.filter { it.role == "user" || (it.role == "assistant" && it.content.isNotBlank()) }
+        // Also keyed on the streaming text so the view follows the answer as it grows, but
+        // scrolled without animation during streaming — animating every token fights the user and
+        // never settles.
         LaunchedEffect(visibleMessages.size, isLoading) {
             val target = visibleMessages.size - 1 + if (isLoading) 1 else 0
             if (target >= 0) listState.animateScrollToItem(target)
+        }
+        // Follow the answer only when the user is already at the bottom, and without animation.
+        // Animating a scroll per token never settles, and force-scrolling steals the view from
+        // someone who has deliberately scrolled up to re-read something.
+        LaunchedEffect(streamingText) {
+            if (streamingText == null) return@LaunchedEffect
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
+            if (lastVisible >= info.totalItemsCount - 2) {
+                listState.scrollToItem((info.totalItemsCount - 1).coerceAtLeast(0))
+            }
         }
         SelectionContainer(modifier = Modifier.weight(1f)) {
             LazyColumn(
@@ -220,7 +234,12 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
                     )
                 }
                 if (isLoading) {
-                    item { TypingIndicator() }
+                    item(key = "in-progress") {
+                        // Show the answer as it arrives; fall back to the dots until the first
+                        // token lands (prefill still has to finish before anything can stream).
+                        val partial = streamingText
+                        if (partial.isNullOrBlank()) TypingIndicator() else GhostBubble(text = partial)
+                    }
                 }
             }
         }
@@ -402,6 +421,12 @@ private fun GhostBubble(
             } else {
                 Markdown(
                     content = LatexSanitizer.sanitize(text),
+                    // Body style pinned to the same one the streaming path uses, so the answer
+                    // doesn't visibly re-set when formatting is applied at the end of a stream.
+                    typography = markdownTypography(
+                        text = MaterialTheme.typography.bodyMedium,
+                        paragraph = MaterialTheme.typography.bodyMedium
+                    ),
                     colors = markdownColor(
                         text = MaterialTheme.colorScheme.onSurface,
                         codeBackground = MaterialTheme.colorScheme.surfaceVariant,

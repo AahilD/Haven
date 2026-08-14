@@ -129,7 +129,11 @@ class GhostMessageSender @Inject constructor(
     private val messageDao: MessageDao,
     private val memoryDao: GhostMemoryDao
 ) {
-    suspend fun send(conversationId: Long?, userText: String): SendResult {
+    suspend fun send(
+        conversationId: Long?,
+        userText: String,
+        onPartial: ((String) -> Unit)? = null
+    ): SendResult {
         val providerName = prefs.llmProviderFlow.first()
         val provider = when (providerName) {
             "Claude" -> claudeProvider
@@ -152,7 +156,7 @@ class GhostMessageSender @Inject constructor(
             ChatMessage(role = "user", content = userText)
 
         val startTime = System.currentTimeMillis()
-        return runCatching { agent.run(provider, fullHistory) }
+        return runCatching { agent.run(provider, fullHistory, onPartial = onPartial) }
             .fold(
                 onSuccess = { result ->
                     val durationMs = System.currentTimeMillis() - startTime

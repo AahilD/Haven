@@ -29,7 +29,9 @@ class GeminiProvider @Inject constructor(
         Types.newParameterizedType(Map::class.java, String::class.java, Any::class.java)
     )
 
-    override suspend fun chat(messages: List<ChatMessage>, tools: List<Tool>): LLMResponse {
+    override suspend fun chat(messages: List<ChatMessage>, tools: List<Tool>,
+        onPartial: ((String) -> Unit)?
+    ): LLMResponse {
         val system = messages.firstOrNull { it.role == "system" }?.content
         val contents = messages.filter { it.role != "system" }.map { it.toGeminiContent() }
         val geminiTools = if (tools.isEmpty()) null else listOf(

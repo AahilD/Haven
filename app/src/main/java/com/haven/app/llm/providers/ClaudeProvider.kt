@@ -26,7 +26,9 @@ class ClaudeProvider @Inject constructor(
         Types.newParameterizedType(Map::class.java, String::class.java, Any::class.java)
     )
 
-    override suspend fun chat(messages: List<ChatMessage>, tools: List<Tool>): LLMResponse {
+    override suspend fun chat(messages: List<ChatMessage>, tools: List<Tool>,
+        onPartial: ((String) -> Unit)?
+    ): LLMResponse {
         val system = messages.firstOrNull { it.role == "system" }?.content
         val apiMessages = messages.filter { it.role != "system" }.map { it.toClaudeMessage() }
         val apiTools = tools.map { ClaudeTool(it.name, it.description, it.parameters) }

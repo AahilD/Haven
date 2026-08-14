@@ -74,12 +74,14 @@ class HavenApp : Application() {
     }
 
     /**
-     * Re-posts the quick-access notification on launch if the user has it enabled.
+     * Re-posts the quick-access notification when the app comes to the foreground, if enabled.
      *
-     * Previously `show()` was only ever called from the Settings toggle and the reply receiver, so
-     * the notification silently disappeared for good after anything that clears it — process death
-     * (which this app is especially prone to, see [onTrimMemory]), a reboot, or a reinstall — and
-     * the only way to get it back was toggling the setting off and on again.
+     * `show()` used to be called only from the Settings toggle and the reply receiver, so the
+     * notification vanished for good after anything that cleared it — process death (which this app
+     * is especially prone to), a reboot, or a reinstall — and the only cure was toggling the setting
+     * off and on. Driven from the foreground callback rather than [onCreate] because onCreate runs
+     * only on process start, so a bubble dismissed and then wanted back never returned while the
+     * process stayed alive.
      */
     // Serialises restores so two callers can never interleave their check-then-post.
     private val restoreLock = Mutex()

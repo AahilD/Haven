@@ -5,9 +5,20 @@ interface LLMProvider {
     val isLocal: Boolean
     val supportsToolUse: Boolean
 
+    /**
+     * @param onPartial called with the answer so far as it generates, when the provider can stream.
+     * Optional by design: providers that can't stream simply never call it and the caller still
+     * gets the complete [LLMResponse] at the end, so no call site has to care which is which.
+     *
+     * This exists for the on-device model. Decode is sequential, so a long Ghost answer takes ~18s
+     * no matter what — but the first words arrive in about a second, and showing them turns a dead
+     * wait into visible progress. Cloud providers return fast enough that it isn't worth the extra
+     * plumbing.
+     */
     suspend fun chat(
         messages: List<ChatMessage>,
-        tools: List<Tool> = emptyList()
+        tools: List<Tool> = emptyList(),
+        onPartial: ((String) -> Unit)? = null
     ): LLMResponse
 }
 

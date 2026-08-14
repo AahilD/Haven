@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+private const val STREAM_UPDATE_INTERVAL_MS = 80L
+
 @HiltViewModel
 class ChatViewModel @Inject constructor(
     private val sender: GhostMessageSender,
@@ -32,6 +34,11 @@ class ChatViewModel @Inject constructor(
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading
+
+    // The answer as it generates. Non-null only while a streaming turn is in flight; the UI shows
+    // it in place of the typing indicator so a long reply reads as progress rather than a dead wait.
+    private val _streamingText = MutableStateFlow<String?>(null)
+    val streamingText: StateFlow<String?> = _streamingText
 
     private val _activeConversationId = MutableStateFlow<Long?>(null)
     val activeConversationId: StateFlow<Long?> = _activeConversationId
@@ -122,7 +129,21 @@ class ChatViewModel @Inject constructor(
         val conversationIdBefore = _activeConversationId.value
 
         viewModelScope.launch {
-            when (val result = sender.send(conversationIdBefore, userText)) {
+            // Throttled, not per-token. The markdown renderer rebuilds its entire AST on every
+            // update, so re-rendering on each word made the reply flash and re-layout constantly.
+            // ~12 updates/second still reads as continuous typing while cutting parses by an order
+            // of magnitude. Intermediate frames can be dropped safely — each partial carries the
+            // whole answer so far, and the complete text arrives separately when the turn ends.
+            var lastEmit = 0L
+            val result = sender.send(conversationIdBefore, userText) { partial ->
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastEmit >= STREAM_UPDATE_INTERVAL_MS) {
+                    lastEmit = now
+                    _streamingText.value = partial
+                }
+            }
+            _streamingText.value = null
+            when (result) {
                 is SendResult.Success -> {
                     _activeConversationId.value = result.conversationId
                     if (conversationIdBefore == null) {

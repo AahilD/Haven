@@ -105,7 +105,11 @@ class GhostProvider @Inject constructor(
         fun close() = runCatching { conversation.close() }
     }
 
-    override suspend fun chat(messages: List<ChatMessage>, tools: List<Tool>): LLMResponse = withContext(Dispatchers.IO) {
+    override suspend fun chat(
+        messages: List<ChatMessage>,
+        tools: List<Tool>,
+        onPartial: ((String) -> Unit)?
+    ): LLMResponse = withContext(Dispatchers.IO) {
         inferenceLock.withLock {
             val engine = ensureEngine()
 
@@ -131,7 +135,7 @@ class GhostProvider @Inject constructor(
                 // Cache hit: the engine still holds the KV cache for this exact prefix, so only the
                 // new message needs prefilling instead of the whole system prompt + tools + history.
                 Log.i(TAG, "session REUSED (prefix ${priorTurns.size} msgs, ${tools.size} tools)")
-                reusable.conversation.sendMessage(lastNativeMessage)
+                reusable.conversation.send(lastNativeMessage, onPartial)
             } else {
                 Log.i(TAG, "session REBUILT (prefix ${priorTurns.size} msgs, ${tools.size} tools) — " +
                     "reason=${if (session == null) "no session" else "prefix/tools/prompt changed"}")
@@ -145,7 +149,7 @@ class GhostProvider @Inject constructor(
                     )
                 )
                 session = CachedSession(conversation, systemPrompt, toolsSignature, history)
-                conversation.sendMessage(lastNativeMessage)
+                conversation.send(lastNativeMessage, onPartial)
             }
 
             val llmResponse = if (response.toolCalls.isNotEmpty()) {
@@ -158,7 +162,7 @@ class GhostProvider @Inject constructor(
                     }
                 )
             } else {
-                LLMResponse(content = response.extractText(), toolCalls = null)
+                LLMResponse(content = response.text, toolCalls = null)
             }
 
             // The reply the model just produced is now part of the session's own state, so record it
@@ -189,6 +193,46 @@ class GhostProvider @Inject constructor(
         engine?.close()
         engine = null
     }
+
+    private data class TurnResult(
+        val text: String?,
+        val toolCalls: List<com.google.ai.edge.litertlm.ToolCall>
+    )
+
+    /**
+     * Streams when the caller wants partial output, otherwise takes the blocking path.
+     *
+     * `sendMessageAsync` emits **deltas, not the running answer** — each emission carries only the
+     * newly generated fragment. Verified the hard way: treating each one as the whole answer made
+     * the UI flick through one word at a time and finish empty, because the "final" message was
+     * just the last fragment. So the fragments are appended here, `onPartial` receives the text
+     * accumulated so far, and the accumulated buffer (not the last emission) is what gets returned.
+     */
+    private suspend fun Conversation.send(message: Message, onPartial: ((String) -> Unit)?): TurnResult {
+        if (onPartial == null) {
+            val complete = sendMessage(message)
+            return TurnResult(complete.extractText(), complete.toolCalls)
+        }
+
+        val buffer = StringBuilder()
+        var toolCalls: List<com.google.ai.edge.litertlm.ToolCall> = emptyList()
+        sendMessageAsync(message).collect { chunk ->
+            chunk.rawText()?.let { fragment ->
+                buffer.append(fragment)
+                // Strip on the accumulated text so a leading "Ghost:" never flashes on screen.
+                onPartial(buffer.toString().stripSelfPrefix())
+            }
+            // Tool calls arrive whole rather than in fragments; keep the latest non-empty set.
+            if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls
+        }
+        return TurnResult(buffer.toString().stripSelfPrefix().ifBlank { null }, toolCalls)
+    }
+
+    /** Raw concatenated text of an emission, before any cleanup. */
+    private fun Message.rawText(): String? =
+        contents.contents.filterIsInstance<Content.Text>()
+            .joinToString("") { it.text }
+            .ifBlank { null }
 
     private fun Message.extractText(): String? =
         contents.contents.filterIsInstance<Content.Text>()

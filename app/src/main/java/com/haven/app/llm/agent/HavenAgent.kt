@@ -7,7 +7,12 @@ import javax.inject.Inject
 class HavenAgent @Inject constructor(
     private val toolRegistry: ToolRegistry
 ) {
-    suspend fun run(provider: LLMProvider, history: List<ChatMessage>, maxSteps: Int = 5): List<ChatMessage> {
+    suspend fun run(
+        provider: LLMProvider,
+        history: List<ChatMessage>,
+        maxSteps: Int = 5,
+        onPartial: ((String) -> Unit)? = null
+    ): List<ChatMessage> {
         val messages = history.toMutableList()
 
         // Selected once from the triggering user message, not re-derived per step: the tool set has
@@ -26,7 +31,7 @@ class HavenAgent @Inject constructor(
         val toolsUsed = mutableListOf<String>()
 
         repeat(maxSteps) {
-            val response = provider.chat(messages, tools)
+            val response = provider.chat(messages, tools, onPartial)
 
             if (response.toolCalls.isNullOrEmpty()) {
                 messages += ChatMessage(

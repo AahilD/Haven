@@ -161,7 +161,7 @@ class GhostNotificationController @Inject constructor(
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_ghost_notification)
             .setStyle(style)
             .setShortcutId(SHORTCUT_ID)
             // addPerson is part of what makes Android treat this as a *conversation*; without it
