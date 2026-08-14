@@ -15,6 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -29,7 +31,13 @@ class HavenApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        restoreQuickAccessNotification()
+        // Deliberately no restore call here. onCreate and the first onActivityStarted both fire on
+        // a cold start, and both restores ran on appScope so they raced: the second checked whether
+        // a bubble existed before the first had finished posting, saw none, and posted again.
+        // GhostBubbleActivity launches LAUNCH_MULTIPLE (documentLaunchMode="always"), so the second
+        // post spawned a second bubble document — hence two bubbles, one of them inert.
+        // restoreBubbleOnForeground covers cold start too, since a cold start always starts an
+        // activity, so one path is enough.
         releaseGhostWhenProviderChanges()
         restoreBubbleOnForeground()
     }
@@ -73,12 +81,17 @@ class HavenApp : Application() {
      * (which this app is especially prone to, see [onTrimMemory]), a reboot, or a reinstall — and
      * the only way to get it back was toggling the setting off and on again.
      */
+    // Serialises restores so two callers can never interleave their check-then-post.
+    private val restoreLock = Mutex()
+
     private fun restoreQuickAccessNotification(forceNewPost: Boolean = false) {
         appScope.launch {
-            if (!prefs.quickAccessEnabledFlow.first()) return@launch
-            val conversationId = prefs.quickAccessConversationIdFlow.first()
-            val history = conversationId?.let { messageDao.getForConversation(it).first() }.orEmpty()
-            notifications.show(history, forceNewPost = forceNewPost)
+            restoreLock.withLock {
+                if (!prefs.quickAccessEnabledFlow.first()) return@withLock
+                val conversationId = prefs.quickAccessConversationIdFlow.first()
+                val history = conversationId?.let { messageDao.getForConversation(it).first() }.orEmpty()
+                notifications.show(history, forceNewPost = forceNewPost)
+            }
         }
     }
 

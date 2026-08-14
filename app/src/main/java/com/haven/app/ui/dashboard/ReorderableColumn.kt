@@ -23,6 +23,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
  * dragged item is identified once on long-press, and each move is reported as a from/to index pair
  * that the caller persists.
  */
+private const val SWAP_MARGIN_FRACTION = 0.25f
+
 class ReorderState(
     val listState: LazyListState,
     private val onMove: (from: Int, to: Int) -> Unit,
@@ -58,9 +60,17 @@ class ReorderState(
             .minByOrNull { kotlin.math.abs((it.offset + it.size / 2f) - currentCenter) }
             ?: return
 
+        // Hysteresis: the dragged centre must clear the neighbour's centre by a margin, not merely
+        // touch it. Without the margin, a card resting near a boundary swapped back and forth on
+        // tiny finger movements. Scaled to the neighbour so tall and short cards behave the same.
         val targetCenter = target.offset + target.size / 2f
+        val margin = (target.size * SWAP_MARGIN_FRACTION)
         val movingDown = target.index > draggingIndex
-        val crossed = if (movingDown) currentCenter > targetCenter else currentCenter < targetCenter
+        val crossed = if (movingDown) {
+            currentCenter > targetCenter + margin
+        } else {
+            currentCenter < targetCenter - margin
+        }
         if (!crossed) return
 
         onMove(draggingIndex, target.index)
