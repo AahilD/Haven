@@ -77,6 +77,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
     val googleAccountEmail  by viewModel.googleAccountEmail.collectAsStateWithLifecycle()
     val signInError         by viewModel.signInError.collectAsStateWithLifecycle()
     val quickAccessEnabled  by viewModel.quickAccessEnabled.collectAsStateWithLifecycle()
+    val ghostMemories       by viewModel.ghostMemories.collectAsStateWithLifecycle()
 
     val notificationPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
@@ -398,6 +399,80 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── Ghost Memory ──────────────────────────────────────────────────
+            SectionHeader("Ghost Memory")
+            SectionCard {
+                SettingLabel("What Ghost Remembers")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Facts, preferences, and personality instructions Ghost carries into every conversation. " +
+                        "Ghost can add these itself when you tell it something worth remembering, or you can add them here directly.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+
+                if (ghostMemories.isEmpty()) {
+                    Text(
+                        "Nothing remembered yet.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                } else {
+                    ghostMemories.forEach { memory ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = memory.content,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { viewModel.deleteGhostMemory(memory) }) {
+                                Icon(Icons.Default.Close, contentDescription = "Forget: ${memory.content}", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+
+                var memoryInput by rememberSaveable { mutableStateOf("") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = memoryInput,
+                        onValueChange = { memoryInput = it },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Add a memory") },
+                        placeholder = { Text("e.g. only respond in lowercase") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            viewModel.addGhostMemory(memoryInput)
+                            memoryInput = ""
+                        })
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = {
+                        viewModel.addGhostMemory(memoryInput)
+                        memoryInput = ""
+                    },
+                    enabled = memoryInput.isNotBlank()
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(" Add Memory")
                 }
             }
 

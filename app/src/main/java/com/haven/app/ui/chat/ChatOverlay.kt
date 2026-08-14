@@ -2,6 +2,10 @@ package com.haven.app.ui.chat
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -14,19 +18,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.Close
@@ -55,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -144,7 +154,12 @@ fun ChatOverlay(
                     }
                 }
 
-                ChatConversationBody(viewModel = viewModel, modifier = Modifier.weight(1f))
+                ChatConversationBody(
+                    viewModel = viewModel,
+                    modifier = Modifier
+                        .weight(1f)
+                        .imePadding()
+                )
             }
 
             if (historyOpen) {
@@ -171,8 +186,9 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
     Column(modifier = modifier.fillMaxWidth()) {
         val listState = rememberLazyListState()
         val visibleMessages = messages.filter { it.role == "user" || (it.role == "assistant" && it.content.isNotBlank()) }
-        LaunchedEffect(visibleMessages.size) {
-            if (visibleMessages.isNotEmpty()) listState.animateScrollToItem(visibleMessages.size - 1)
+        LaunchedEffect(visibleMessages.size, isLoading) {
+            val target = visibleMessages.size - 1 + if (isLoading) 1 else 0
+            if (target >= 0) listState.animateScrollToItem(target)
         }
         SelectionContainer(modifier = Modifier.weight(1f)) {
             LazyColumn(
@@ -180,7 +196,8 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 state = listState,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp)
             ) {
                 item {
                     GhostBubble("Hi Aahil! I'm Ghost. Ask me anything or tell me what to do.")
@@ -197,7 +214,7 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
                     )
                 }
                 if (isLoading) {
-                    item { GhostBubble("...") }
+                    item { TypingIndicator() }
                 }
             }
         }
@@ -205,7 +222,6 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
         ChatInputBar(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             onSend = { viewModel.sendMessage(it) }
         )
@@ -347,6 +363,10 @@ private fun RenameDialog(initialTitle: String, onConfirm: (String) -> Unit, onDi
     )
 }
 
+/**
+ * Assistant replies render as plain flowing markdown (headers, lists, code blocks) with no chat-bubble
+ * box around them — matching Gemini/Claude's style, where only the user's own messages get a bubble.
+ */
 @Composable
 private fun GhostBubble(
     text: String,
@@ -355,54 +375,42 @@ private fun GhostBubble(
     onRetry: (() -> Unit)? = null
 ) {
     Row(
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalAlignment = Alignment.Top
     ) {
-        // Ghost avatar
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "G",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        }
-        Column(modifier = Modifier.weight(1f, fill = false)) {
-            Surface(
-                shape = RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp),
-                color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                if (isError) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (isError) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer
+                ) {
                     Text(
                         text = text,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(12.dp)
                     )
-                } else {
-                    Markdown(
-                        content = text,
-                        colors = markdownColor(text = MaterialTheme.colorScheme.onSurfaceVariant),
-                        modifier = Modifier.padding(12.dp)
-                    )
                 }
+            } else {
+                Markdown(
+                    content = text,
+                    colors = markdownColor(
+                        text = MaterialTheme.colorScheme.onSurface,
+                        codeBackground = MaterialTheme.colorScheme.surfaceVariant,
+                        inlineCodeBackground = MaterialTheme.colorScheme.surfaceVariant,
+                        dividerColor = MaterialTheme.colorScheme.outlineVariant
+                    )
+                )
             }
             if (!providerName.isNullOrBlank()) {
                 Text(
                     text = providerName,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp, top = 2.dp)
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
             if (onRetry != null) {
-                TextButton(onClick = onRetry, modifier = Modifier.padding(start = 2.dp)) {
+                TextButton(onClick = onRetry, modifier = Modifier.padding(top = 2.dp)) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = null,
@@ -424,20 +432,46 @@ fun UserBubble(text: String) {
         horizontalArrangement = Arrangement.End
     ) {
         Surface(
-            shape = RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp),
+            shape = RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp),
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f, fill = false)
+            modifier = Modifier.widthIn(max = 280.dp)
         ) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.padding(12.dp)
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }
     }
 }
 
+/** Three-dot pulsing indicator shown while Ghost is generating a reply, in place of a placeholder text bubble. */
+@Composable
+private fun TypingIndicator() {
+    val transition = rememberInfiniteTransition(label = "typing")
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(3) { index ->
+            val alpha by transition.animateFloat(
+                initialValue = 0.25f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(600, delayMillis = index * 150),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "dot$index"
+            )
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
+            )
+        }
+    }
+}
+
+/** Gemini-style pill input: flat, tonal background, grows with content up to a cap, then scrolls internally. */
 @Composable
 private fun ChatInputBar(
     modifier: Modifier = Modifier,
@@ -445,40 +479,59 @@ private fun ChatInputBar(
 ) {
     var text by remember { mutableStateOf("") }
 
-    Row(
+    Surface(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 1.dp
     ) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            modifier = Modifier.weight(1f),
-            placeholder = {
-                Text(
-                    "Ask Ghost...",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            shape = RoundedCornerShape(24.dp),
-            maxLines = 4,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = {
-                if (text.isNotBlank()) { onSend(text); text = "" }
-            })
-        )
-        IconButton(
-            onClick = { if (text.isNotBlank()) { onSend(text); text = "" } },
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
+        Row(
+            modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
-                imageVector = Icons.Default.Send,
-                contentDescription = "Send",
-                tint = MaterialTheme.colorScheme.onPrimary
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 40.dp, max = 140.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                decorationBox = { innerTextField ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (text.isEmpty()) {
+                            Text(
+                                "Ask Ghost...",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        innerTextField()
+                    }
+                }
             )
+            IconButton(
+                onClick = { if (text.isNotBlank()) { onSend(text); text = "" } },
+                enabled = text.isNotBlank(),
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (text.isNotBlank()) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Send,
+                    contentDescription = "Send",
+                    tint = if (text.isNotBlank()) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

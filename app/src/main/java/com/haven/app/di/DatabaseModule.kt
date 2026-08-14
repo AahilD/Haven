@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.haven.app.data.local.db.HavenDatabase
 import com.haven.app.data.local.db.dao.ConversationDao
+import com.haven.app.data.local.db.dao.GhostMemoryDao
 import com.haven.app.data.local.db.dao.MessageDao
 import com.haven.app.data.local.db.dao.NewsTopicsDao
 import com.haven.app.data.local.db.dao.StocksDao
@@ -36,4 +37,7 @@ object DatabaseModule {
 
     @Provides
     fun provideMessageDao(db: HavenDatabase): MessageDao = db.messageDao()
+
+    @Provides
+    fun provideGhostMemoryDao(db: HavenDatabase): GhostMemoryDao = db.ghostMemoryDao()
 }

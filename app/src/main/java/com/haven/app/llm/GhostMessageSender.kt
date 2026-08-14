@@ -1,6 +1,7 @@
 package com.haven.app.llm
 
 import com.haven.app.data.local.db.dao.ConversationDao
+import com.haven.app.data.local.db.dao.GhostMemoryDao
 import com.haven.app.data.local.db.dao.MessageDao
 import com.haven.app.data.local.db.entity.ConversationEntity
 import com.haven.app.data.local.db.entity.MessageEntity
@@ -27,9 +28,12 @@ private const val GHOST_BASE_PROMPT =
  * whatever fixed-range tool it has (e.g. defaulting to "this month" when asked for "next week").
  * Applies to every provider, not just Ghost — none of them had this before.
  */
-fun ghostSystemPrompt(): String {
+fun ghostSystemPrompt(memories: List<String> = emptyList()): String {
     val fmt = SimpleDateFormat("EEEE, MMMM d, yyyy, h:mm a", Locale.getDefault())
-    return "$GHOST_BASE_PROMPT\n\nCurrent date and time: ${fmt.format(Date())}."
+    val memorySection = if (memories.isEmpty()) "" else
+        "\n\nWhat you remember about the user (use the 'remember'/'forget' tools to keep this up to date):\n" +
+            memories.joinToString("\n") { "- $it" }
+    return "$GHOST_BASE_PROMPT\n\nCurrent date and time: ${fmt.format(Date())}.$memorySection"
 }
 
 sealed interface SendResult {
@@ -51,7 +55,8 @@ class GhostMessageSender @Inject constructor(
     private val prefs: HavenPreferences,
     private val keystore: KeystoreHelper,
     private val conversationDao: ConversationDao,
-    private val messageDao: MessageDao
+    private val messageDao: MessageDao,
+    private val memoryDao: GhostMemoryDao
 ) {
     suspend fun send(conversationId: Long?, userText: String): SendResult {
         val providerName = prefs.llmProviderFlow.first()
@@ -70,7 +75,8 @@ class GhostMessageSender @Inject constructor(
         }
 
         val history = conversationId?.let { messageDao.getForConversation(it).first() }.orEmpty()
-        val fullHistory = listOf(ChatMessage(role = "system", content = ghostSystemPrompt())) +
+        val memories = memoryDao.getAll().first().map { it.content }
+        val fullHistory = listOf(ChatMessage(role = "system", content = ghostSystemPrompt(memories))) +
             history.map { ChatMessage(role = it.role, content = it.content, providerName = it.providerName) } +
             ChatMessage(role = "user", content = userText)
 

@@ -3,7 +3,9 @@ package com.haven.app.ui.settings
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.haven.app.data.local.db.dao.GhostMemoryDao
 import com.haven.app.data.local.db.dao.NewsTopicsDao
+import com.haven.app.data.local.db.entity.GhostMemoryEntity
 import com.haven.app.data.local.db.entity.NewsTopicEntity
 import com.haven.app.data.local.prefs.HavenPreferences
 import com.haven.app.llm.GhostModelDownloader
@@ -28,7 +30,8 @@ class SettingsViewModel @Inject constructor(
     private val newsTopicsDao: NewsTopicsDao,
     private val googleAuthManager: GoogleAuthManager,
     private val notificationController: GhostNotificationController,
-    private val ghostModelDownloader: GhostModelDownloader
+    private val ghostModelDownloader: GhostModelDownloader,
+    private val ghostMemoryDao: GhostMemoryDao
 ) : ViewModel() {
 
     // ── Appearance ────────────────────────────────────────────────────────────
@@ -160,4 +163,20 @@ class SettingsViewModel @Inject constructor(
     fun cancelGhostModelDownload() = ghostModelDownloader.cancelDownload()
 
     fun deleteGhostModel() = ghostModelDownloader.deleteModel()
+
+    // ── Ghost memory ──────────────────────────────────────────────────────────
+
+    val ghostMemories: StateFlow<List<GhostMemoryEntity>> = ghostMemoryDao.getAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun addGhostMemory(fact: String) {
+        if (fact.isBlank()) return
+        viewModelScope.launch {
+            ghostMemoryDao.insert(GhostMemoryEntity(content = fact.trim(), createdAt = System.currentTimeMillis()))
+        }
+    }
+
+    fun deleteGhostMemory(memory: GhostMemoryEntity) {
+        viewModelScope.launch { ghostMemoryDao.delete(memory) }
+    }
 }
