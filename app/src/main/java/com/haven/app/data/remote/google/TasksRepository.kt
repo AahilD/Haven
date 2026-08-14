@@ -8,6 +8,7 @@ import com.haven.app.data.model.Task as HavenTask
 import com.haven.app.util.GoogleAuthManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.haven.app.util.fmt
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,7 +66,7 @@ class TasksRepository @Inject constructor(
         val gTask = Task()
         gTask.title = task.title
         gTask.notes = task.notes
-        if (task.due != null) gTask.due = rfc3339.get().format(task.due)
+        if (task.due != null) gTask.due = rfc3339.fmt.format(task.due)
         service.tasks().insert(task.taskListId.ifBlank { DEFAULT_LIST }, gTask).execute()
     }
 
@@ -75,7 +76,7 @@ class TasksRepository @Inject constructor(
         val existing = service.tasks().get(listId, task.id).execute()
         existing.title = task.title
         existing.notes = task.notes
-        existing.due = task.due?.let { rfc3339.get().format(it) }
+        existing.due = task.due?.let { rfc3339.fmt.format(it) }
         existing.status = if (task.completed) "completed" else "needsAction"
         // Google keeps a stale completion timestamp otherwise, which makes a re-opened task
         // immediately look completed again on the next fetch.
@@ -107,7 +108,7 @@ class TasksRepository @Inject constructor(
 
     private fun Task.toHavenTask(listId: String): HavenTask {
         val dueDate = due?.let {
-            try { rfc3339.get().parse(it) } catch (e: Exception) { null }
+            try { rfc3339.fmt.parse(it) } catch (e: Exception) { null }
         }
         return HavenTask(
             id         = id.orEmpty(),

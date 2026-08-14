@@ -2,6 +2,8 @@ package com.haven.app.ui.chat
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -43,7 +45,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -69,8 +71,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haven.app.data.local.db.entity.ConversationEntity
+import com.haven.app.ui.theme.Motion
 import com.haven.app.util.LatexSanitizer
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
@@ -84,20 +87,16 @@ fun ChatOverlay(
     viewModel: ChatViewModel = hiltViewModel()
 ) {
     BackHandler(enabled = visible) { onDismiss() }
-    val conversations by viewModel.conversations.collectAsState()
-    val activeConversationId by viewModel.activeConversationId.collectAsState()
+    val conversations by viewModel.conversations.collectAsStateWithLifecycle()
+    val activeConversationId by viewModel.activeConversationId.collectAsStateWithLifecycle()
     var historyOpen by remember { mutableStateOf(false) }
 
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(
-            initialOffsetY = { it },
-            animationSpec = tween(350)
-        ),
-        exit = slideOutVertically(
-            targetOffsetY = { it },
-            animationSpec = tween(300)
-        )
+        enter = slideInVertically(initialOffsetY = { it }, animationSpec = Motion.overlayEnter) +
+            fadeIn(animationSpec = Motion.fadeIn),
+        exit = slideOutVertically(targetOffsetY = { it }, animationSpec = Motion.overlayExit) +
+            fadeOut(animationSpec = Motion.fadeOut)
     ) {
         Box(
             modifier = Modifier
@@ -181,8 +180,8 @@ fun ChatOverlay(
 /** The message list + input bar, with no header chrome — reused by [ChatOverlay] and the bubble/quick-access UI. */
 @Composable
 fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier) {
-    val messages by viewModel.messages.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
+    val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxWidth()) {
         val listState = rememberLazyListState()
@@ -203,7 +202,11 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
                 item {
                     GhostBubble("Hi Aahil! I'm Ghost. Ask me anything or tell me what to do.")
                 }
-                itemsIndexed(visibleMessages) { index, msg ->
+                // Keyed so appending a message doesn't rebuild the rows above it.
+                itemsIndexed(
+                    items = visibleMessages,
+                    key = { index, msg -> "$index-${msg.role}-${msg.content.hashCode()}" }
+                ) { index, msg ->
                     if (msg.role == "user") UserBubble(msg.content)
                     else GhostBubble(
                         text = msg.content,
@@ -540,7 +543,7 @@ private fun ChatInputBar(
                     )
             ) {
                 Icon(
-                    imageVector = Icons.Default.Send,
+                    imageVector = Icons.AutoMirrored.Filled.Send,
                     contentDescription = "Send",
                     tint = if (canSend) MaterialTheme.colorScheme.onPrimary
                         else MaterialTheme.colorScheme.onSurfaceVariant

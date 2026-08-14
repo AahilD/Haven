@@ -1,6 +1,5 @@
 package com.haven.app.ui.cards
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -20,7 +18,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -42,25 +39,15 @@ fun NewsCard(
     onRetry: () -> Unit,
     onArticleClick: (NewsArticle) -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = tween(300)),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
-    ) {
-        Column {
-            when (state) {
-                is NewsUiState.Loading -> NewsLoading()
-                is NewsUiState.Error   -> NewsError(state.message, onRetry)
-                is NewsUiState.Success -> when (size) {
-                    CardSize.SMALL  -> NewsSmall(state.articles, onArticleClick)
-                    CardSize.MEDIUM -> NewsMedium(state.articles, onArticleClick)
-                    CardSize.LARGE  -> NewsLarge(state.articles, onArticleClick)
-                }
+    DashboardCard(size = size, onResize = onResize) {
+        when (state) {
+            is NewsUiState.Loading -> NewsLoading()
+            is NewsUiState.Error   -> NewsError(state.message, onRetry)
+            is NewsUiState.Success -> when (size) {
+                CardSize.SMALL  -> NewsSmall(state.articles, onArticleClick)
+                CardSize.MEDIUM -> NewsMedium(state.articles, onArticleClick)
+                CardSize.LARGE  -> NewsLarge(state.articles, onArticleClick)
             }
-            ResizeHandle(currentSize = size, onResize = onResize)
         }
     }
 }

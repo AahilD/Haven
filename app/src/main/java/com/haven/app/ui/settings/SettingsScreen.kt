@@ -341,7 +341,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                 SettingLabel("LLM Provider")
                 Spacer(Modifier.height(8.dp))
 
-                listOf("Ghost", "Gemini", "Claude", "OpenAI").forEach { provider ->
+                // OpenAI is deliberately absent: there is no OpenAIProvider implementation, so selecting
+                // it only ever produced "OpenAI isn't wired up yet". Offering a dead option is the same
+                // mistake as a prompt describing tools the model doesn't have.
+                listOf("Ghost", "Gemini", "Claude").forEach { provider ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -361,7 +364,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                                     "Ghost"  -> "On-device · No internet needed"
                                     "Gemini" -> "Google · gemini-2.0-flash"
                                     "Claude" -> "Anthropic · claude-haiku-4-5"
-                                    "OpenAI" -> "OpenAI · gpt-4o-mini"
                                     else     -> ""
                                 },
                                 style = MaterialTheme.typography.labelSmall,
@@ -381,7 +383,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                     val (keyName, placeholder) = when (llmProvider) {
                         "Gemini" -> Keys.GEMINI to "AIza..."
                         "Claude" -> Keys.CLAUDE to "sk-ant-..."
-                        "OpenAI" -> Keys.OPENAI to "sk-..."
                         else     -> "" to ""
                     }
 
@@ -396,7 +397,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         text = when (llmProvider) {
                             "Gemini" -> "Get a key at aistudio.google.com"
                             "Claude" -> "Get a key at console.anthropic.com"
-                            "OpenAI" -> "Get a key at platform.openai.com"
                             else     -> ""
                         },
                         style = MaterialTheme.typography.labelSmall,

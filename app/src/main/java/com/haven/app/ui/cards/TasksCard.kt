@@ -1,6 +1,5 @@
 package com.haven.app.ui.cards
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,14 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -64,16 +61,12 @@ fun TasksCard(
     var editing by remember { mutableStateOf<Task?>(null) }
     var adding by remember { mutableStateOf(false) }
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = tween(300)),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+    DashboardCard(
+        size = size,
+        onResize = onResize,
+        showResizeHandle = state !is TasksUiState.NotConnected
     ) {
-        Column {
-            when (state) {
+        when (state) {
                 is TasksUiState.NotConnected -> TasksNotConnected()
                 is TasksUiState.Loading      -> TasksSmall(emptyList())
                 is TasksUiState.Error        -> TasksSmall(emptyList())
@@ -90,10 +83,6 @@ fun TasksCard(
                         onAdd = { adding = true }
                     )
                 }
-            }
-            if (state !is TasksUiState.NotConnected) {
-                ResizeHandle(currentSize = size, onResize = onResize)
-            }
         }
     }
 

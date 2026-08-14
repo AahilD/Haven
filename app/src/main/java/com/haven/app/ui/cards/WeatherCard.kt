@@ -1,6 +1,5 @@
 package com.haven.app.ui.cards
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -19,7 +17,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,25 +40,15 @@ fun WeatherCard(
     onResize: (CardSize) -> Unit,
     onRetry: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = tween(300)),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
-    ) {
-        Column {
-            when (state) {
-                is WeatherUiState.Loading -> WeatherLoading()
-                is WeatherUiState.Error   -> WeatherError(state.message, onRetry)
-                is WeatherUiState.Success -> when (size) {
-                    CardSize.SMALL  -> WeatherSmall(state.weather)
-                    CardSize.MEDIUM -> WeatherMedium(state.weather)
-                    CardSize.LARGE  -> WeatherLarge(state.weather)
-                }
+    DashboardCard(size = size, onResize = onResize) {
+        when (state) {
+            is WeatherUiState.Loading -> WeatherLoading()
+            is WeatherUiState.Error   -> WeatherError(state.message, onRetry)
+            is WeatherUiState.Success -> when (size) {
+                CardSize.SMALL  -> WeatherSmall(state.weather)
+                CardSize.MEDIUM -> WeatherMedium(state.weather)
+                CardSize.LARGE  -> WeatherLarge(state.weather)
             }
-            ResizeHandle(currentSize = size, onResize = onResize)
         }
     }
 }

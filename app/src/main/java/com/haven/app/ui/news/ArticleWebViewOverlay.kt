@@ -5,6 +5,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.haven.app.data.model.NewsArticle
+import com.haven.app.ui.theme.Motion
 
 @Composable
 fun ArticleWebViewOverlay(
@@ -51,8 +54,10 @@ fun ArticleWebViewOverlay(
 
     AnimatedVisibility(
         visible = article != null,
-        enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(350)),
-        exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(300))
+        enter = slideInVertically(initialOffsetY = { it }, animationSpec = Motion.overlayEnter) +
+            fadeIn(animationSpec = Motion.fadeIn),
+        exit = slideOutVertically(targetOffsetY = { it }, animationSpec = Motion.overlayExit) +
+            fadeOut(animationSpec = Motion.fadeOut)
     ) {
         val current = lastArticle ?: return@AnimatedVisibility
         Box(

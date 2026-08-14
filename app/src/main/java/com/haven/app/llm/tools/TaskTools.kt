@@ -7,6 +7,7 @@ import com.haven.app.data.remote.google.TasksRepository
 import com.haven.app.llm.Tool
 import org.json.JSONArray
 import org.json.JSONObject
+import com.haven.app.util.fmt
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -117,7 +118,7 @@ class TaskTools @Inject constructor(
 
     /** Null instead of throwing, so a bad date from the model becomes a retryable tool error. */
     private fun parseDue(raw: String): Date? =
-        try { dateFormat.get().parse(raw) } catch (e: java.text.ParseException) { null }
+        try { dateFormat.fmt.parse(raw) } catch (e: java.text.ParseException) { null }
 
     /**
      * Every read/write in [TasksRepository] is hardcoded to the default list, so requiring the model
@@ -135,7 +136,7 @@ class TaskTools @Inject constructor(
                     .put("id", t.id)
                     .put("title", t.title)
                     .put("notes", t.notes ?: JSONObject.NULL)
-                    .put("due", t.due?.let { dateFormat.get().format(it) } ?: JSONObject.NULL)
+                    .put("due", t.due?.let { dateFormat.fmt.format(it) } ?: JSONObject.NULL)
                     .put("completed", t.completed)
                     .put("task_list_id", t.taskListId)
             )

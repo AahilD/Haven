@@ -7,6 +7,7 @@ import com.haven.app.data.remote.google.CalendarRepository
 import com.haven.app.llm.Tool
 import org.json.JSONArray
 import org.json.JSONObject
+import com.haven.app.util.fmt
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -103,7 +104,7 @@ class CalendarTools @Inject constructor(
      * handing the error back to the model instead lets it retry with a corrected format.
      */
     private fun parseDate(iso: String): Date? =
-        try { isoFormat.get().parse(iso) } catch (e: java.text.ParseException) { null }
+        try { isoFormat.fmt.parse(iso) } catch (e: java.text.ParseException) { null }
 
     private fun List<CalendarEvent>.toResultJson(): String {
         val events = JSONArray()
@@ -112,8 +113,8 @@ class CalendarTools @Inject constructor(
                 JSONObject()
                     .put("id", e.id)
                     .put("title", e.title)
-                    .put("start", isoFormat.get().format(e.startTime))
-                    .put("end", isoFormat.get().format(e.endTime))
+                    .put("start", isoFormat.fmt.format(e.startTime))
+                    .put("end", isoFormat.fmt.format(e.endTime))
                     .put("location", e.location ?: JSONObject.NULL)
             )
         }

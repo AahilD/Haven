@@ -16,6 +16,5 @@ object ApiConstants {
 object Keys {
     const val GEMINI  = "gemini_api_key"
     const val CLAUDE  = "claude_api_key"
-    const val OPENAI  = "openai_api_key"
     const val BRAVE_SEARCH_API_KEY = "brave_search_api_key"
 }

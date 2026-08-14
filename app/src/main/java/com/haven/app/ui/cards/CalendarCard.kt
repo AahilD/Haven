@@ -1,6 +1,5 @@
 package com.haven.app.ui.cards
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -88,16 +86,12 @@ fun CalendarCard(
     }
     val displayedEvents = if (size == CardSize.LARGE) navigatedMonthEvents else currentMonthEvents
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = tween(300)),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+    DashboardCard(
+        size = size,
+        onResize = onResize,
+        showResizeHandle = state !is CalendarUiState.NotConnected
     ) {
-        Column {
-            when (state) {
+        when (state) {
                 is CalendarUiState.NotConnected -> CalendarNotConnected()
                 is CalendarUiState.Loading      -> CalendarDayView(emptyList(), onDayClick = { selectedDate = it })
                 is CalendarUiState.Error        -> CalendarDayView(emptyList(), onDayClick = { selectedDate = it })
@@ -113,10 +107,6 @@ fun CalendarCard(
                         error = monthFetchError
                     )
                 }
-            }
-            if (state !is CalendarUiState.NotConnected) {
-                ResizeHandle(currentSize = size, onResize = onResize)
-            }
         }
     }
 
@@ -183,7 +173,7 @@ private fun DayEventsDialog(
                     modifier = Modifier.heightIn(max = 320.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(events.sortedBy { it.startTime }) { event ->
+                    items(events.sortedBy { it.startTime }, key = { it.id }) { event ->
                         Column(modifier = Modifier.clickable { onEventClick(event) }) {
                             Text(
                                 text = event.title,
