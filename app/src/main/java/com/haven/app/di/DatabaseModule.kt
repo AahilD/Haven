@@ -2,6 +2,8 @@ package com.haven.app.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.haven.app.data.local.db.HavenDatabase
 import com.haven.app.data.local.db.dao.ConversationDao
 import com.haven.app.data.local.db.dao.GhostMemoryDao
@@ -15,6 +17,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
+private val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN citations TEXT")
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -23,6 +31,10 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): HavenDatabase =
         Room.databaseBuilder(context, HavenDatabase::class.java, "haven_db")
+            // Real migrations from here on. Adding a nullable column is a one-line ALTER, and
+            // relying on destructive fallback has already thrown away chat history and saved
+            // memories more than once.
+            .addMigrations(MIGRATION_5_6)
             .fallbackToDestructiveMigration(true) // pre-release app, no user data to preserve across schema changes yet
             .build()
 

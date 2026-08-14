@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -27,6 +29,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +46,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.AlertDialog
@@ -65,13 +71,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haven.app.R
 import com.haven.app.data.local.db.entity.ConversationEntity
 import com.haven.app.ui.theme.Motion
+import com.haven.app.llm.Citation
 import com.haven.app.util.LatexSanitizer
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
@@ -115,19 +126,7 @@ fun ChatOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
-                        Text(
-                            text = "Ghost",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Your AI assistant",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    GhostIdentityHeader(subtitle = "Your AI assistant", padded = false)
                     Row {
                         IconButton(onClick = { viewModel.newConversation() }) {
                             Icon(
@@ -226,6 +225,7 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
                         text = msg.content,
                         providerName = msg.providerName,
                         source = msg.source,
+                        citations = msg.citations,
                         durationMs = msg.durationMs,
                         isError = msg.isError,
                         onRetry = if (msg.isError && index == visibleMessages.lastIndex) {
@@ -398,6 +398,7 @@ private fun GhostBubble(
     text: String,
     providerName: String? = null,
     source: String? = null,
+    citations: List<Citation> = emptyList(),
     durationMs: Long? = null,
     isError: Boolean = false,
     onRetry: (() -> Unit)? = null
@@ -434,6 +435,10 @@ private fun GhostBubble(
                         dividerColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 )
+            }
+            if (citations.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                SourceCards(citations)
             }
             if (!providerName.isNullOrBlank()) {
                 // provider · where the answer came from · how long it took
@@ -485,6 +490,101 @@ fun UserBubble(text: String) {
         }
     }
 }
+
+/**
+ * Ghost's name badge, shared by the in-app overlay and the bubble window.
+ *
+ * The bubble previously had no header at all, so the two surfaces didn't read as the same product.
+ * Sharing one composable means they can't drift apart as either changes.
+ */
+@Composable
+fun GhostIdentityHeader(subtitle: String, padded: Boolean = true) {
+    Row(
+        modifier = if (padded) Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                   else Modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_ghost_notification),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(
+                text = "Ghost",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * The sources Ghost actually read, shown as a horizontal strip under the answer.
+ *
+ * Without this a searched answer is indistinguishable from a recalled one — the user gets prose
+ * with no way to check it or read further. The provenance label ("Search"/"Wiki") says *that* a
+ * source was used; this says *which*, and makes it tappable.
+ */
+@Composable
+private fun SourceCards(citations: List<Citation>) {
+    val uriHandler = LocalUriHandler.current
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(citations, key = { it.url ?: it.title }) { citation ->
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .width(190.dp)
+                    .clickable(enabled = citation.url != null) {
+                        citation.url?.let { runCatching { uriHandler.openUri(it) } }
+                    }
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (citation.kind == Citation.Kind.WIKI) Icons.Default.MenuBook
+                                          else Icons.Default.Public,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = if (citation.kind == Citation.Kind.WIKI) "Wikipedia" else domainOf(citation.url),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = citation.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Host only — a full URL in a 190dp card is unreadable and tells the reader nothing useful. */
+private fun domainOf(url: String?): String =
+    url?.removePrefix("https://")?.removePrefix("http://")?.removePrefix("www.")
+        ?.substringBefore('/')
+        ?.takeIf { it.isNotBlank() } ?: "Web"
 
 /** Three-dot pulsing indicator shown while Ghost is generating a reply, in place of a placeholder text bubble. */
 @Composable

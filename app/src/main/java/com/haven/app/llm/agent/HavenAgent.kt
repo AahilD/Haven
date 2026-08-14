@@ -1,6 +1,7 @@
 package com.haven.app.llm.agent
 
 import com.haven.app.llm.ChatMessage
+import com.haven.app.llm.Citation
 import com.haven.app.llm.LLMProvider
 import javax.inject.Inject
 
@@ -29,6 +30,7 @@ class HavenAgent @Inject constructor(
         // from ("Search" / "Wiki" / "Model") rather than leaving the user guessing whether Ghost
         // looked something up or answered from its own weights.
         val toolsUsed = mutableListOf<String>()
+        val citations = mutableListOf<Citation>()
 
         repeat(maxSteps) {
             val response = provider.chat(messages, tools, onPartial)
@@ -38,7 +40,8 @@ class HavenAgent @Inject constructor(
                     role = "assistant",
                     content = response.content.orEmpty(),
                     providerName = provider.name,
-                    source = AnswerSource.label(toolsUsed)
+                    source = AnswerSource.label(toolsUsed),
+                    citations = citations.distinctBy { it.url ?: it.title }
                 )
                 return messages
             }
@@ -52,6 +55,7 @@ class HavenAgent @Inject constructor(
             response.toolCalls.forEach { call ->
                 toolsUsed += call.functionName
                 val result = toolRegistry.execute(call)
+                citations += Citation.fromToolResult(call.functionName, result.result)
                 messages += ChatMessage(
                     role = "tool",
                     content = result.result,

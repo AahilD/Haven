@@ -38,8 +38,9 @@ private const val GHOST_BASE_PROMPT =
         "knowledge when they aren't. Never claim to be using a tool you haven't been given. " +
         "Write in plain text and markdown only — never LaTeX or math delimiters like $...$ or \\(...\\); " +
         "write 7 × 7 = 49, not $7\\times 7 = 49$. " +
-        "Answer in a few sentences unless the user asks for detail — every extra sentence is " +
-        "noticeably slower to generate on-device."
+        "Keep answers short — every extra sentence is noticeably slower to generate on-device. " +
+        "When a reply covers several items, steps, or comparisons, use a markdown list or table " +
+        "instead of a paragraph; a wall of prose is harder to scan than a few bullets."
 
 /**
  * Current date/time, injected fresh into every request (not baked into a constant) so the model
@@ -107,7 +108,8 @@ sealed interface SendResult {
         val assistantText: String,
         val providerName: String?,
         val durationMs: Long? = null,
-        val source: String? = null
+        val source: String? = null,
+        val citations: List<Citation> = emptyList()
     ) : SendResult
     data class Failed(val message: String) : SendResult
 }
@@ -162,7 +164,14 @@ class GhostMessageSender @Inject constructor(
                     val durationMs = System.currentTimeMillis() - startTime
                     val assistantReply = result.lastOrNull { it.role == "assistant" }?.copy(durationMs = durationMs)
                     val resolvedId = persistTurn(conversationId, userText, assistantReply)
-                    SendResult.Success(resolvedId, assistantReply?.content.orEmpty(), assistantReply?.providerName, durationMs, assistantReply?.source)
+                    SendResult.Success(
+                        resolvedId,
+                        assistantReply?.content.orEmpty(),
+                        assistantReply?.providerName,
+                        durationMs,
+                        assistantReply?.source,
+                        assistantReply?.citations.orEmpty()
+                    )
                 },
                 onFailure = {
                     val detail = if (it is HttpException) {
@@ -192,7 +201,8 @@ class GhostMessageSender @Inject constructor(
                     providerName = assistantMessage.providerName,
                     timestamp = now,
                     durationMs = assistantMessage.durationMs,
-                    source = assistantMessage.source
+                    source = assistantMessage.source,
+                    citations = Citation.toJson(assistantMessage.citations)
                 )
             )
         }

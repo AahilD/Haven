@@ -25,5 +25,6 @@ data class MessageEntity(
     val providerName: String?,     // e.g. "Claude" | "Gemini", null for user messages
     val timestamp: Long,
     val durationMs: Long? = null,  // wall-clock time to generate this message, null for user messages
-    val source: String? = null     // "Search" | "Wiki" | "Model" | tool domain — shown beside the timing
+    val source: String? = null,    // "Search" | "Wiki" | "Model" | tool domain — shown beside the timing
+    val citations: String? = null  // JSON array of sources consulted (see Citation)
 )

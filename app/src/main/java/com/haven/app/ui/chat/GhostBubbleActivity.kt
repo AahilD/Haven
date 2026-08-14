@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,13 +41,18 @@ class GhostBubbleActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    ChatConversationBody(
-                        viewModel = viewModel,
+                    Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .statusBarsPadding()
                             .imePadding()
-                    )
+                    ) {
+                        GhostIdentityHeader(subtitle = "Quick access")
+                        ChatConversationBody(
+                            viewModel = viewModel,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

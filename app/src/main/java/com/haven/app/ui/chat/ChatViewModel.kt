@@ -7,6 +7,7 @@ import com.haven.app.data.local.db.dao.MessageDao
 import com.haven.app.data.local.db.entity.ConversationEntity
 import com.haven.app.data.local.prefs.HavenPreferences
 import com.haven.app.llm.ChatMessage
+import com.haven.app.llm.Citation
 import com.haven.app.llm.ghostSystemPrompt
 import com.haven.app.llm.GhostMessageSender
 import com.haven.app.llm.SendResult
@@ -76,7 +77,7 @@ class ChatViewModel @Inject constructor(
             _activeConversationId.value = id
             lastUserText = null
             _messages.value = listOf(systemMessage()) + history.map {
-                ChatMessage(role = it.role, content = it.content, providerName = it.providerName, durationMs = it.durationMs, source = it.source)
+                ChatMessage(role = it.role, content = it.content, providerName = it.providerName, durationMs = it.durationMs, source = it.source, citations = Citation.fromJson(it.citations))
             }
             if (!isQuickAccessSession) prefs.saveActiveConversationId(id)
         }
@@ -155,7 +156,8 @@ class ChatViewModel @Inject constructor(
                         content = result.assistantText,
                         providerName = result.providerName,
                         durationMs = result.durationMs,
-                        source = result.source
+                        source = result.source,
+                        citations = result.citations
                     )
                 }
                 is SendResult.Failed -> {

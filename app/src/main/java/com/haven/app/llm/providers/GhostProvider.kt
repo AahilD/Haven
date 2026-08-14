@@ -217,7 +217,8 @@ class GhostProvider @Inject constructor(
         val buffer = StringBuilder()
         var toolCalls: List<com.google.ai.edge.litertlm.ToolCall> = emptyList()
         sendMessageAsync(message).collect { chunk ->
-            chunk.rawText()?.let { fragment ->
+            val fragment = chunk.rawText()
+            if (fragment.isNotEmpty()) {
                 buffer.append(fragment)
                 // Strip on the accumulated text so a leading "Ghost:" never flashes on screen.
                 onPartial(buffer.toString().stripSelfPrefix())
@@ -228,11 +229,18 @@ class GhostProvider @Inject constructor(
         return TurnResult(buffer.toString().stripSelfPrefix().ifBlank { null }, toolCalls)
     }
 
-    /** Raw concatenated text of an emission, before any cleanup. */
-    private fun Message.rawText(): String? =
-        contents.contents.filterIsInstance<Content.Text>()
-            .joinToString("") { it.text }
-            .ifBlank { null }
+    /**
+     * Raw text of one streamed emission, with no blank-filtering.
+     *
+     * Deliberately does NOT use `ifBlank { null }` the way [extractText] does. A delta containing
+     * only a newline is whitespace-only, so blank-filtering silently dropped every standalone line
+     * break: markdown tables collapsed onto a single line, paragraph breaks vanished, and a
+     * swallowed blank line fused surrounding text into stray `***`. Answers looked like walls of
+     * prose because the newlines were eaten in transit, not because the model failed to emit them.
+     * While streaming, whitespace is content.
+     */
+    private fun Message.rawText(): String =
+        contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
 
     private fun Message.extractText(): String? =
         contents.contents.filterIsInstance<Content.Text>()
