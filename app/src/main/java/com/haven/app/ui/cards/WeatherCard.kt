@@ -38,9 +38,10 @@ fun WeatherCard(
     state: WeatherUiState,
     size: CardSize,
     onResize: (CardSize) -> Unit,
+    editMode: Boolean = false,
     onRetry: () -> Unit
 ) {
-    DashboardCard(size = size, onResize = onResize) {
+    DashboardCard(size = size, onResize = onResize, editMode = editMode) {
         when (state) {
             is WeatherUiState.Loading -> WeatherLoading()
             is WeatherUiState.Error   -> WeatherError(state.message, onRetry)

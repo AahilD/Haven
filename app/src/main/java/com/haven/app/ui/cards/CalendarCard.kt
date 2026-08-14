@@ -55,6 +55,7 @@ fun CalendarCard(
     state: CalendarUiState,
     size: CardSize,
     onResize: (CardSize) -> Unit,
+    editMode: Boolean = false,
     onFetchMonth: suspend (Int) -> List<CalendarEvent>,
     onAddEvent: (CalendarEvent) -> Unit = {},
     onUpdateEvent: (CalendarEvent) -> Unit = {},
@@ -89,7 +90,8 @@ fun CalendarCard(
     DashboardCard(
         size = size,
         onResize = onResize,
-        showResizeHandle = state !is CalendarUiState.NotConnected
+        editMode = editMode,
+        resizable = state !is CalendarUiState.NotConnected
     ) {
         when (state) {
                 is CalendarUiState.NotConnected -> CalendarNotConnected()

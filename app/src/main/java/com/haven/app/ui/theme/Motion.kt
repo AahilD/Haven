@@ -5,6 +5,8 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 
@@ -55,6 +57,12 @@ object Motion {
     /** Overlay dismissal — deliberately quicker than [overlayEnter]. */
     val overlayExit: FiniteAnimationSpec<IntOffset> =
         tween(DURATION_SHORT, easing = EmphasizedAccelerate)
+
+    /** Colour transitions (edit-mode highlight) — matches the fade timing. */
+    val colorChange: FiniteAnimationSpec<Color> = tween(DURATION_MEDIUM, easing = EmphasizedDecelerate)
+
+    /** Generic Dp transitions (border widths, spacing) — matches the fade timing. */
+    val dpChange: FiniteAnimationSpec<Dp> = tween(DURATION_MEDIUM, easing = EmphasizedDecelerate)
 
     /** Fades paired with the overlay slides, so scrim and content move together. */
     val fadeIn: FiniteAnimationSpec<Float> = tween(DURATION_MEDIUM, easing = EmphasizedDecelerate)

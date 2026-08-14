@@ -1,6 +1,8 @@
 package com.haven.app.ui.dashboard
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.FloatingActionButton
@@ -25,13 +28,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
@@ -98,16 +104,29 @@ fun DashboardScreen(
 
     var selectedArticle by remember { mutableStateOf<NewsArticle?>(null) }
 
+    // Layout editing is an explicit mode rather than gestures that are always live. Outside it a
+    // vertical drag is unambiguously a scroll, which is both clearer to use and cheaper to render:
+    // the reorder detector, render layer and z-sorting below only exist while editing.
+    var editMode by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = editMode) { editMode = false }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             floatingActionButton = {
                 FloatingActionButton(
-                    onClick = { chatOpen = true; viewModel.setChatOpen(true) },
+                    onClick = {
+                        if (editMode) {
+                            editMode = false
+                        } else {
+                            chatOpen = true
+                            viewModel.setChatOpen(true)
+                        }
+                    },
                     containerColor = MaterialTheme.colorScheme.primary
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ChatBubble,
-                        contentDescription = "Chat with Ghost",
+                        imageVector = if (editMode) Icons.Default.Check else Icons.Default.ChatBubble,
+                        contentDescription = if (editMode) "Done editing layout" else "Chat with Ghost",
                         tint = MaterialTheme.colorScheme.onPrimary
                     )
                 }
@@ -135,12 +154,19 @@ fun DashboardScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "header") {
-                    DashboardHeader(onProfileClick = onNavigateToSettings)
+                    if (editMode) {
+                        EditModeHeader(onDone = { editMode = false })
+                    } else {
+                        DashboardHeader(onProfileClick = onNavigateToSettings)
+                    }
                 }
                 items(cardOrder, key = { it.name }) { type ->
-                    val isDragging = reorderState.draggingKey == type.name
-                    Box(
-                        modifier = Modifier
+                    val isDragging = editMode && reorderState.draggingKey == type.name
+                    // The drag detector, render layer and z-sorting are attached ONLY in edit mode.
+                    // Applied unconditionally they cost a layer per card on every frame and put a
+                    // long-press detector on every item, competing with the list for scroll.
+                    val interaction = if (editMode) {
+                        Modifier
                             .zIndex(if (isDragging) 1f else 0f)
                             .graphicsLayer {
                                 if (isDragging) {
@@ -151,25 +177,33 @@ fun DashboardScreen(
                                 }
                             }
                             .reorderable(reorderState, type.name)
-                    ) {
+                    } else {
+                        Modifier.pointerInput(Unit) {
+                            detectTapGestures(onLongPress = { editMode = true })
+                        }
+                    }
+                    Box(modifier = interaction) {
                         when (type) {
                             CardType.WEATHER -> WeatherCard(
                                 state = weatherState,
                                 size = weatherSize,
                                 onResize = { viewModel.setCardSize(CardType.WEATHER, it) },
-                                onRetry = { viewModel.loadWeather() }
+                                onRetry = { viewModel.loadWeather() },
+                                editMode = editMode
                             )
                             CardType.NEWS -> NewsCard(
                                 state = newsState,
                                 size = newsSize,
                                 onResize = { viewModel.setCardSize(CardType.NEWS, it) },
                                 onRetry = { viewModel.loadNews() },
-                                onArticleClick = { selectedArticle = it }
+                                onArticleClick = { selectedArticle = it },
+                                editMode = editMode
                             )
                             CardType.STOCKS -> StocksCard(
                                 state = stocksState,
                                 size = stocksSize,
-                                onResize = { viewModel.setCardSize(CardType.STOCKS, it) }
+                                onResize = { viewModel.setCardSize(CardType.STOCKS, it) },
+                                editMode = editMode
                             )
                             CardType.CALENDAR -> CalendarCard(
                                 state = calendarState,
@@ -178,7 +212,8 @@ fun DashboardScreen(
                                 onFetchMonth = { offset -> viewModel.getEventsForMonth(offset) },
                                 onAddEvent = { viewModel.addEvent(it) },
                                 onUpdateEvent = { viewModel.updateEvent(it) },
-                                onDeleteEvent = { viewModel.deleteEvent(it) }
+                                onDeleteEvent = { viewModel.deleteEvent(it) },
+                                editMode = editMode
                             )
                             CardType.TASKS -> TasksCard(
                                 state = tasksState,
@@ -190,7 +225,8 @@ fun DashboardScreen(
                                 onToggleComplete = { task, done -> viewModel.setTaskCompleted(task, done) },
                                 onAddTask = { title, notes, due -> viewModel.addTask(title, notes, due) },
                                 onUpdateTask = { viewModel.updateTask(it) },
-                                onDeleteTask = { viewModel.deleteTask(it) }
+                                onDeleteTask = { viewModel.deleteTask(it) },
+                                editMode = editMode
                             )
                         }
                     }
@@ -250,5 +286,36 @@ private fun greeting(): String {
         in 12..16 -> "Good afternoon"
         in 17..20 -> "Good evening"
         else      -> "Good night"
+    }
+}
+
+/**
+ * Replaces the greeting while the layout is being edited, so the mode is unmistakable and there's
+ * an obvious way out that doesn't rely on knowing the FAB changed meaning.
+ */
+@Composable
+private fun EditModeHeader(onDone: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column {
+            Text(
+                text = "Edit layout",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "Drag to reorder · drag the handle to resize",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        TextButton(onClick = onDone) { Text("Done") }
     }
 }

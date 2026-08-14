@@ -32,12 +32,13 @@ fun StocksCard(
     state: StocksUiState,
     size: CardSize,
     onResize: (CardSize) -> Unit,
+    editMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     // Was a Card with 1.dp elevation and a bare animateContentSize() while every other card was a
     // Surface at 2.dp with an explicit spec — so it sat at a different height and resized on a
     // different curve. Now shares DashboardCard like the rest.
-    DashboardCard(size = size, onResize = onResize, modifier = modifier) {
+    DashboardCard(size = size, onResize = onResize, modifier = modifier, editMode = editMode) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(

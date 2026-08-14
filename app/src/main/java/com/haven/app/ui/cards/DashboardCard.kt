@@ -1,49 +1,109 @@
 package com.haven.app.ui.cards
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.haven.app.ui.theme.Motion
 
+private val CardShape = RoundedCornerShape(16.dp)
+
 /**
  * The shell every dashboard card sits in: surface, corner radius, elevation, resize animation, and
- * the resize handle.
+ * — only while editing — a size selector and a highlight border.
  *
- * Four of the five cards repeated this block verbatim and the fifth (Stocks) had drifted — it used
- * a bare `animateContentSize()` with Compose's default spec, so it visibly resized differently from
- * its neighbours. Centralising it fixes that by construction rather than by remembering to keep
- * five copies in sync.
+ * Four of the five cards repeated this block verbatim and the fifth (Stocks) had drifted to a Card
+ * at a different elevation with no resize control at all. Centralising it fixes that by
+ * construction rather than by keeping five copies in sync.
  *
- * @param showResizeHandle cards in a not-connected state hide it, since there's nothing to resize.
+ * @param editMode drives both the visible highlight and whether the size selector exists at all.
+ * @param resizable cards in a not-connected state have nothing to resize.
  */
 @Composable
 fun DashboardCard(
     size: CardSize,
     onResize: (CardSize) -> Unit,
     modifier: Modifier = Modifier,
-    showResizeHandle: Boolean = true,
+    editMode: Boolean = false,
+    resizable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    // Animated so entering edit mode reads as a state change rather than a hard cut.
+    val borderColor by animateColorAsState(
+        targetValue = if (editMode) MaterialTheme.colorScheme.primary
+                      else MaterialTheme.colorScheme.primary.copy(alpha = 0f),
+        animationSpec = Motion.colorChange,
+        label = "editBorder"
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (editMode) 2.dp else 0.dp,
+        animationSpec = Motion.dpChange,
+        label = "editBorderWidth"
+    )
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(animationSpec = Motion.cardResize),
-        shape = RoundedCornerShape(16.dp),
+            .animateContentSize(animationSpec = Motion.cardResize)
+            .border(width = borderWidth, color = borderColor, shape = CardShape),
+        shape = CardShape,
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+        tonalElevation = if (editMode) 6.dp else 2.dp
     ) {
         Column {
             content()
-            if (showResizeHandle) {
-                ResizeHandle(currentSize = size, onResize = onResize)
+            // Discrete buttons rather than a drag strip. A drag needed a distance threshold that
+            // was either twitchy or sluggish, and it competed with the list for vertical gestures;
+            // in a dedicated edit mode there's no reason not to just name the three sizes.
+            AnimatedVisibility(visible = editMode && resizable) {
+                CardSizeSelector(current = size, onSelect = onResize)
             }
+        }
+    }
+}
+
+@Composable
+private fun CardSizeSelector(current: CardSize, onSelect: (CardSize) -> Unit) {
+    val sizes = CardSize.entries
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        space = 0.dp
+    ) {
+        sizes.forEachIndexed { index, option ->
+            SegmentedButton(
+                selected = option == current,
+                onClick = { onSelect(option) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = sizes.size),
+                label = {
+                    Text(
+                        text = when (option) {
+                            CardSize.SMALL -> "Small"
+                            CardSize.MEDIUM -> "Medium"
+                            CardSize.LARGE -> "Large"
+                        },
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            )
         }
     }
 }

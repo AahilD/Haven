@@ -36,10 +36,11 @@ fun NewsCard(
     state: NewsUiState,
     size: CardSize,
     onResize: (CardSize) -> Unit,
+    editMode: Boolean = false,
     onRetry: () -> Unit,
     onArticleClick: (NewsArticle) -> Unit
 ) {
-    DashboardCard(size = size, onResize = onResize) {
+    DashboardCard(size = size, onResize = onResize, editMode = editMode) {
         when (state) {
             is NewsUiState.Loading -> NewsLoading()
             is NewsUiState.Error   -> NewsError(state.message, onRetry)

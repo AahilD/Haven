@@ -50,6 +50,7 @@ fun TasksCard(
     state: TasksUiState,
     size: CardSize,
     onResize: (CardSize) -> Unit,
+    editMode: Boolean = false,
     taskLists: List<TaskListInfo> = emptyList(),
     selectedTaskList: String = "@default",
     onSelectTaskList: (String) -> Unit = {},
@@ -64,7 +65,8 @@ fun TasksCard(
     DashboardCard(
         size = size,
         onResize = onResize,
-        showResizeHandle = state !is TasksUiState.NotConnected
+        editMode = editMode,
+        resizable = state !is TasksUiState.NotConnected
     ) {
         when (state) {
                 is TasksUiState.NotConnected -> TasksNotConnected()
