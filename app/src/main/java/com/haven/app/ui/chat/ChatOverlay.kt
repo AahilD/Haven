@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.runtime.collectAsState
 import com.haven.app.data.local.db.entity.ConversationEntity
+import com.haven.app.util.LatexSanitizer
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import java.text.SimpleDateFormat
@@ -207,6 +208,7 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
                     else GhostBubble(
                         text = msg.content,
                         providerName = msg.providerName,
+                        durationMs = msg.durationMs,
                         isError = msg.isError,
                         onRetry = if (msg.isError && index == visibleMessages.lastIndex) {
                             { viewModel.retryLastMessage() }
@@ -223,6 +225,7 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
+            enabled = !isLoading,
             onSend = { viewModel.sendMessage(it) }
         )
     }
@@ -371,6 +374,7 @@ private fun RenameDialog(initialTitle: String, onConfirm: (String) -> Unit, onDi
 private fun GhostBubble(
     text: String,
     providerName: String? = null,
+    durationMs: Long? = null,
     isError: Boolean = false,
     onRetry: (() -> Unit)? = null
 ) {
@@ -392,7 +396,7 @@ private fun GhostBubble(
                 }
             } else {
                 Markdown(
-                    content = text,
+                    content = LatexSanitizer.sanitize(text),
                     colors = markdownColor(
                         text = MaterialTheme.colorScheme.onSurface,
                         codeBackground = MaterialTheme.colorScheme.surfaceVariant,
@@ -402,8 +406,9 @@ private fun GhostBubble(
                 )
             }
             if (!providerName.isNullOrBlank()) {
+                val durationLabel = durationMs?.let { " · %.1fs".format(it / 1000f) }.orEmpty()
                 Text(
-                    text = providerName,
+                    text = "$providerName$durationLabel",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp)
@@ -475,9 +480,11 @@ private fun TypingIndicator() {
 @Composable
 private fun ChatInputBar(
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onSend: (String) -> Unit
 ) {
     var text by remember { mutableStateOf("") }
+    val canSend = enabled && text.isNotBlank()
 
     Surface(
         modifier = modifier,
@@ -515,20 +522,20 @@ private fun ChatInputBar(
                 }
             )
             IconButton(
-                onClick = { if (text.isNotBlank()) { onSend(text); text = "" } },
-                enabled = text.isNotBlank(),
+                onClick = { if (canSend) { onSend(text); text = "" } },
+                enabled = canSend,
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(
-                        if (text.isNotBlank()) MaterialTheme.colorScheme.primary
+                        if (canSend) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.surfaceVariant
                     )
             ) {
                 Icon(
                     imageVector = Icons.Default.Send,
                     contentDescription = "Send",
-                    tint = if (text.isNotBlank()) MaterialTheme.colorScheme.onPrimary
+                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary
                         else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

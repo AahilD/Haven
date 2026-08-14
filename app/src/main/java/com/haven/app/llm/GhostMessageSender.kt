@@ -15,29 +15,68 @@ import com.haven.app.util.Keys
 import kotlinx.coroutines.flow.first
 import retrofit2.HttpException
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 
 private const val GHOST_BASE_PROMPT =
-    "You are Ghost, a helpful assistant inside the Haven app. Use tools to answer questions about the user's calendar and tasks."
+    "You are Ghost, a helpful assistant inside the Haven app. Use tools to answer questions about the user's calendar and tasks. " +
+        "web_search returns real results (title, snippet, link) for you to read — use it for anything current or specific you " +
+        "don't already know confidently, then answer in your own words using what you found. If it returns an error saying " +
+        "search isn't set up, tell the user to add a Search API key in Settings, don't just say you can't search. " +
+        "You have persistent memory tools (list_memories, search_memories, remember, forget) for facts and preferences about " +
+        "the user. Call search_memories or list_memories when personal context might change your answer — don't assume you " +
+        "know nothing about the user just because this conversation is new. Call remember when the user shares something worth " +
+        "keeping for future conversations, and forget if they say something you remembered is no longer true. " +
+        "Write in plain text and markdown only — never LaTeX or math delimiters like $...$ or \\(...\\); " +
+        "write 7 × 7 = 49, not $7\\times 7 = 49$."
 
 /**
  * Current date/time, injected fresh into every request (not baked into a constant) so the model
  * can actually resolve relative ranges like "next week" or "tomorrow" instead of falling back to
  * whatever fixed-range tool it has (e.g. defaulting to "this month" when asked for "next week").
  * Applies to every provider, not just Ghost — none of them had this before.
+ *
+ * Memories are deliberately NOT dumped into the prompt in full here — only a count, so Ghost knows
+ * they exist without every saved fact bloating every single request. Ghost pulls specifics on demand
+ * via the search_memories/list_memories tools, the same "small index always loaded, details fetched
+ * on demand" shape as this project's own memory system rather than always-everything-in-context.
  */
-fun ghostSystemPrompt(memories: List<String> = emptyList()): String {
-    val fmt = SimpleDateFormat("EEEE, MMMM d, yyyy, h:mm a", Locale.getDefault())
-    val memorySection = if (memories.isEmpty()) "" else
-        "\n\nWhat you remember about the user (use the 'remember'/'forget' tools to keep this up to date):\n" +
-            memories.joinToString("\n") { "- $it" }
-    return "$GHOST_BASE_PROMPT\n\nCurrent date and time: ${fmt.format(Date())}.$memorySection"
+fun ghostSystemPrompt(memoryCount: Int = 0): String {
+    val fmt = SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault())
+    val memoryNote = if (memoryCount > 0) "\n\nYou have $memoryCount saved memories about the user." else ""
+    return "$GHOST_BASE_PROMPT\n\nCurrent date: ${fmt.format(Date())} (${timeOfDay()})." +
+        " If you need the exact time, say so rather than guessing.$memoryNote"
+}
+
+/**
+ * Coarse time-of-day label instead of a clock time.
+ *
+ * The system prompt is the cached prefix for [com.haven.app.llm.providers.GhostProvider]'s session
+ * reuse, so anything in it that changes invalidates the cache and forces a full re-prefill. A
+ * timestamp to the minute changed 288×/day; a 5-minute bucket still changed 288/5×/day, and was
+ * measured on-device costing ~12s instead of ~4s on the first question after each boundary.
+ *
+ * This changes four times a day, so the cache survives for hours. Nothing is really lost: the model
+ * uses this for relative reasoning ("tomorrow", "next week", "tonight"), where the date plus a
+ * rough part of day is sufficient, and any exact time the user cares about comes from their own
+ * message. The prompt tells it to ask rather than invent a precise time it doesn't have.
+ */
+private fun timeOfDay(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+    in 5..11 -> "morning"
+    in 12..16 -> "afternoon"
+    in 17..20 -> "evening"
+    else -> "night"
 }
 
 sealed interface SendResult {
-    data class Success(val conversationId: Long, val assistantText: String, val providerName: String?) : SendResult
+    data class Success(
+        val conversationId: Long,
+        val assistantText: String,
+        val providerName: String?,
+        val durationMs: Long? = null
+    ) : SendResult
     data class Failed(val message: String) : SendResult
 }
 
@@ -75,17 +114,19 @@ class GhostMessageSender @Inject constructor(
         }
 
         val history = conversationId?.let { messageDao.getForConversation(it).first() }.orEmpty()
-        val memories = memoryDao.getAll().first().map { it.content }
-        val fullHistory = listOf(ChatMessage(role = "system", content = ghostSystemPrompt(memories))) +
+        val memoryCount = memoryDao.count()
+        val fullHistory = listOf(ChatMessage(role = "system", content = ghostSystemPrompt(memoryCount))) +
             history.map { ChatMessage(role = it.role, content = it.content, providerName = it.providerName) } +
             ChatMessage(role = "user", content = userText)
 
+        val startTime = System.currentTimeMillis()
         return runCatching { agent.run(provider, fullHistory) }
             .fold(
                 onSuccess = { result ->
-                    val assistantReply = result.lastOrNull { it.role == "assistant" }
+                    val durationMs = System.currentTimeMillis() - startTime
+                    val assistantReply = result.lastOrNull { it.role == "assistant" }?.copy(durationMs = durationMs)
                     val resolvedId = persistTurn(conversationId, userText, assistantReply)
-                    SendResult.Success(resolvedId, assistantReply?.content.orEmpty(), assistantReply?.providerName)
+                    SendResult.Success(resolvedId, assistantReply?.content.orEmpty(), assistantReply?.providerName, durationMs)
                 },
                 onFailure = {
                     val detail = if (it is HttpException) {
@@ -113,7 +154,8 @@ class GhostMessageSender @Inject constructor(
                     role = "assistant",
                     content = assistantMessage.content,
                     providerName = assistantMessage.providerName,
-                    timestamp = now
+                    timestamp = now,
+                    durationMs = assistantMessage.durationMs
                 )
             )
         }

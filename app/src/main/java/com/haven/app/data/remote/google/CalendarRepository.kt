@@ -85,6 +85,19 @@ class CalendarRepository @Inject constructor(
         service.events().insert("primary", gEvent).execute()
     }
 
+    suspend fun updateEvent(event: CalendarEvent) = withContext(Dispatchers.IO) {
+        if (!prepare()) return@withContext
+        // Patch the existing event rather than building a fresh one — a full insert-shaped object
+        // would wipe fields Haven doesn't model (attendees, recurrence, reminders, conferencing).
+        val existing = service.events().get("primary", event.id).execute()
+        existing.summary = event.title
+        existing.description = event.description
+        existing.location = event.location
+        existing.start = EventDateTime().setDateTime(DateTime(event.startTime))
+        existing.end   = EventDateTime().setDateTime(DateTime(event.endTime))
+        service.events().update("primary", event.id, existing).execute()
+    }
+
     suspend fun deleteEvent(eventId: String) = withContext(Dispatchers.IO) {
         if (!prepare()) return@withContext
         service.events().delete("primary", eventId).execute()

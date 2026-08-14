@@ -1,11 +1,17 @@
 package com.haven.app.llm.tools
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.AlarmClock
+import android.provider.ContactsContract
+import android.view.KeyEvent
+import androidx.core.content.ContextCompat
 import com.haven.app.llm.Tool
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONObject
@@ -14,9 +20,12 @@ import javax.inject.Inject
 /**
  * Tier 1 device control — fires standard Android Intents rather than simulating taps.
  * Only covers actions Android has an official Intent for (call/text/alarm/timer/app-launch/
- * web-search); anything requiring control of an arbitrary app's UI is out of scope (Tier 2,
+ * media control); anything requiring control of an arbitrary app's UI is out of scope (Tier 2,
  * see Gemma 4 & Jarvis Vision doc). Calls open the dialer rather than auto-dialing — the user
  * still has to tap "call" — so this never takes an irreversible action without confirmation.
+ * No web-search tool: on-device Gemma 4 E2B repeatedly called it instead of just answering
+ * knowledge questions directly, even with hard prompt/tool-description steering — removed
+ * rather than keep fighting it.
  */
 class DeviceTools @Inject constructor(
     @ApplicationContext private val context: Context
@@ -36,25 +45,42 @@ class DeviceTools @Inject constructor(
             ),
             Tool(
                 name = "call_number",
-                description = "Open the dialer pre-filled with a phone number (user still taps call)",
+                description = "Open the dialer pre-filled with a phone number or saved contact (user still taps call)",
                 parameters = mapOf(
                     "type" to "object",
                     "properties" to mapOf(
-                        "number" to mapOf("type" to "string", "description" to "Phone number to dial")
+                        "number" to mapOf("type" to "string", "description" to "Phone number to dial"),
+                        "contact_name" to mapOf("type" to "string", "description" to "Name of a saved contact to look up, if a number wasn't given directly")
                     ),
-                    "required" to listOf("number")
+                    "required" to emptyList<String>()
                 )
             ),
             Tool(
                 name = "send_text",
-                description = "Open the messaging app pre-filled with a recipient and message (user still taps send)",
+                description = "Open the messaging app pre-filled with a recipient and message (user still taps send). " +
+                    "Give either a phone number or a saved contact's name — if only a name is known, pass it as contact_name.",
                 parameters = mapOf(
                     "type" to "object",
                     "properties" to mapOf(
                         "number" to mapOf("type" to "string", "description" to "Recipient phone number"),
+                        "contact_name" to mapOf("type" to "string", "description" to "Name of a saved contact to look up, if a number wasn't given directly"),
                         "message" to mapOf("type" to "string", "description" to "Message text")
                     ),
-                    "required" to listOf("number", "message")
+                    "required" to listOf("message")
+                )
+            ),
+            Tool(
+                name = "media_control",
+                description = "Control whatever media is currently playing on the device",
+                parameters = mapOf(
+                    "type" to "object",
+                    "properties" to mapOf(
+                        "action" to mapOf(
+                            "type" to "string",
+                            "description" to "One of: play, pause, play_pause, next, previous, stop"
+                        )
+                    ),
+                    "required" to listOf("action")
                 )
             ),
             Tool(
@@ -81,17 +107,6 @@ class DeviceTools @Inject constructor(
                     ),
                     "required" to listOf("seconds")
                 )
-            ),
-            Tool(
-                name = "search_web",
-                description = "Open a web search for a query",
-                parameters = mapOf(
-                    "type" to "object",
-                    "properties" to mapOf(
-                        "query" to mapOf("type" to "string", "description" to "Search query")
-                    ),
-                    "required" to listOf("query")
-                )
             )
         )
     }
@@ -102,15 +117,28 @@ class DeviceTools @Inject constructor(
             when (functionName) {
                 "open_app" -> openApp(args.getString("app_name"))
                 "call_number" -> {
-                    launch(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${args.getString("number")}")))
-                    ok()
+                    when (val resolved = resolveNumber(args)) {
+                        is Resolved.Number -> {
+                            launch(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${resolved.number}")))
+                            ok()
+                        }
+                        is Resolved.Error -> resolved.toJson()
+                    }
                 }
                 "send_text" -> {
-                    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${args.getString("number")}"))
-                        .putExtra("sms_body", args.getString("message"))
-                    launch(intent)
-                    ok()
+                    val message = args.optString("message", "")
+                    if (message.isBlank()) return JSONObject().put("error", "message is required").toString()
+                    when (val resolved = resolveNumber(args)) {
+                        is Resolved.Number -> {
+                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${resolved.number}"))
+                                .putExtra("sms_body", message)
+                            launch(intent)
+                            ok()
+                        }
+                        is Resolved.Error -> resolved.toJson()
+                    }
                 }
+                "media_control" -> mediaControl(args.getString("action"))
                 "set_alarm" -> {
                     val intent = Intent(AlarmClock.ACTION_SET_ALARM)
                         .putExtra(AlarmClock.EXTRA_HOUR, args.getInt("hour"))
@@ -124,10 +152,6 @@ class DeviceTools @Inject constructor(
                         .putExtra(AlarmClock.EXTRA_LENGTH, args.getInt("seconds"))
                     args.optString("label", "").ifBlank { null }?.let { intent.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
                     launch(intent)
-                    ok()
-                }
-                "search_web" -> {
-                    launch(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", args.getString("query")))
                     ok()
                 }
                 else -> JSONObject().put("error", "unknown tool: $functionName").toString()
@@ -158,4 +182,64 @@ class DeviceTools @Inject constructor(
     }
 
     private fun ok(): String = JSONObject().put("status", "opened").toString()
+
+    private sealed interface Resolved {
+        data class Number(val number: String) : Resolved
+        data class Error(val message: String) : Resolved {
+            fun toJson(): String = JSONObject().put("error", message).toString()
+        }
+    }
+
+    private fun resolveNumber(args: JSONObject): Resolved {
+        val number = args.optString("number", "").trim()
+        if (number.isNotBlank()) return Resolved.Number(number)
+
+        val contactName = args.optString("contact_name", "").trim()
+        if (contactName.isBlank()) return Resolved.Error("Provide either a phone number or a contact name")
+
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return Resolved.Error(
+                "I need Contacts permission to look up '$contactName'. Enable it in Settings → Assistant → Device Control, then try again."
+            )
+        }
+
+        return findPhoneNumber(contactName)?.let { Resolved.Number(it) }
+            ?: Resolved.Error("No contact found matching '$contactName'. Try giving me the phone number directly.")
+    }
+
+    private fun findPhoneNumber(contactName: String): String? {
+        val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER)
+        val selection = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?"
+        val selectionArgs = arrayOf("%$contactName%")
+        context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                return cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER))
+            }
+        }
+        return null
+    }
+
+    private fun mediaControl(action: String): String {
+        val keyCode = when (action.lowercase()) {
+            "play" -> KeyEvent.KEYCODE_MEDIA_PLAY
+            "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+            "play_pause", "toggle" -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "previous", "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            "stop" -> KeyEvent.KEYCODE_MEDIA_STOP
+            else -> null
+        } ?: return JSONObject().put("error", "unknown media action: $action").toString()
+
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val eventTime = SystemClock.uptimeMillis()
+        audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0))
+        audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, keyCode, 0))
+        return ok()
+    }
 }

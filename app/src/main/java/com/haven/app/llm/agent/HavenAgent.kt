@@ -9,7 +9,16 @@ class HavenAgent @Inject constructor(
 ) {
     suspend fun run(provider: LLMProvider, history: List<ChatMessage>, maxSteps: Int = 5): List<ChatMessage> {
         val messages = history.toMutableList()
-        val tools = if (provider.supportsToolUse) toolRegistry.allTools else emptyList()
+
+        // Selected once from the triggering user message, not re-derived per step: the tool set has
+        // to stay constant across the whole turn or a mid-loop change would invalidate the model's
+        // view of what it can call (and, for Ghost, throw away the cached session in GhostProvider).
+        val latestUserMessage = history.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val tools = if (provider.supportsToolUse) {
+            ToolRelevance.select(latestUserMessage, toolRegistry.allTools)
+        } else {
+            emptyList()
+        }
 
         repeat(maxSteps) {
             val response = provider.chat(messages, tools)

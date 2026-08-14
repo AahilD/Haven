@@ -10,6 +10,7 @@ import com.haven.app.data.local.db.entity.NewsTopicEntity
 import com.haven.app.data.local.prefs.HavenPreferences
 import com.haven.app.llm.GhostModelDownloader
 import com.haven.app.llm.GhostModelState
+import com.haven.app.llm.providers.GhostProvider
 import com.haven.app.notification.GhostNotificationController
 import com.haven.app.ui.theme.ThemeChoice
 import com.haven.app.util.GoogleAuthManager
@@ -31,7 +32,8 @@ class SettingsViewModel @Inject constructor(
     private val googleAuthManager: GoogleAuthManager,
     private val notificationController: GhostNotificationController,
     private val ghostModelDownloader: GhostModelDownloader,
-    private val ghostMemoryDao: GhostMemoryDao
+    private val ghostMemoryDao: GhostMemoryDao,
+    private val ghostProvider: GhostProvider
 ) : ViewModel() {
 
     // ── Appearance ────────────────────────────────────────────────────────────
@@ -162,7 +164,14 @@ class SettingsViewModel @Inject constructor(
 
     fun cancelGhostModelDownload() = ghostModelDownloader.cancelDownload()
 
-    fun deleteGhostModel() = ghostModelDownloader.deleteModel()
+    /** Frees the loaded engine before removing the file — otherwise Ghost keeps answering from a
+     *  ~2.6GB in-memory engine whose backing model no longer exists. */
+    fun deleteGhostModel() {
+        viewModelScope.launch {
+            ghostProvider.releaseEngine()
+            ghostModelDownloader.deleteModel()
+        }
+    }
 
     // ── Ghost memory ──────────────────────────────────────────────────────────
 

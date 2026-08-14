@@ -94,6 +94,23 @@ class HavenPreferences @Inject constructor(
         context.dataStore.edit { it[cardSizeKey(type)] = size.name }
     }
 
+    // Dashboard card order — stored as a comma-joined list of CardType names. Unknown names are
+    // dropped and any CardType missing from the stored value is appended, so adding or removing a
+    // card type in code doesn't strand users on a stale order.
+    private val CARD_ORDER_KEY = stringPreferencesKey("card_order")
+
+    val cardOrderFlow: Flow<List<CardType>> = context.dataStore.data.map { prefs ->
+        val stored = prefs[CARD_ORDER_KEY]
+            ?.split(",")
+            ?.mapNotNull { name -> CardType.entries.firstOrNull { it.name == name } }
+            .orEmpty()
+        stored + CardType.entries.filterNot { it in stored }
+    }
+
+    suspend fun saveCardOrder(order: List<CardType>) {
+        context.dataStore.edit { it[CARD_ORDER_KEY] = order.joinToString(",") { type -> type.name } }
+    }
+
     // Quick access (bubble + persistent notification)
     private val QUICK_ACCESS_ENABLED_KEY = booleanPreferencesKey("quick_access_enabled")
     private val QUICK_ACCESS_CONVERSATION_ID_KEY = longPreferencesKey("quick_access_conversation_id")
@@ -112,5 +129,30 @@ class HavenPreferences @Inject constructor(
 
     suspend fun saveQuickAccessConversationId(id: Long) {
         context.dataStore.edit { it[QUICK_ACCESS_CONVERSATION_ID_KEY] = id }
+    }
+
+    // Chat session restore. Haven can hold ~2.8GB with the Ghost model loaded, which makes it a
+    // prime target for the OS to kill while backgrounded — so the in-memory chat state has to be
+    // reconstructible from disk, otherwise every app switch drops the user back to a blank thread.
+    private val ACTIVE_CONVERSATION_ID_KEY = longPreferencesKey("active_conversation_id")
+    private val CHAT_OPEN_KEY = booleanPreferencesKey("chat_open")
+
+    val activeConversationIdFlow: Flow<Long?> = context.dataStore.data.map {
+        it[ACTIVE_CONVERSATION_ID_KEY]
+    }
+
+    suspend fun saveActiveConversationId(id: Long?) {
+        context.dataStore.edit {
+            if (id != null) it[ACTIVE_CONVERSATION_ID_KEY] = id
+            else it.remove(ACTIVE_CONVERSATION_ID_KEY)
+        }
+    }
+
+    val chatOpenFlow: Flow<Boolean> = context.dataStore.data.map {
+        it[CHAT_OPEN_KEY] ?: false
+    }
+
+    suspend fun saveChatOpen(open: Boolean) {
+        context.dataStore.edit { it[CHAT_OPEN_KEY] = open }
     }
 }

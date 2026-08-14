@@ -1,6 +1,7 @@
 package com.haven.app.llm.providers
 
 import android.content.Context
+import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -19,6 +20,8 @@ import com.haven.app.llm.Tool
 import com.haven.app.llm.ToolCall
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -40,6 +43,8 @@ import javax.inject.Singleton
  * as the correct pattern (no per-message inference triggered by seeding, unlike calling
  * `sendMessage()` for each historical turn).
  */
+private const val TAG = "GhostProvider"
+
 @Singleton
 class GhostProvider @Inject constructor(
     @ApplicationContext private val context: Context
@@ -50,41 +55,139 @@ class GhostProvider @Inject constructor(
 
     private var engine: Engine? = null
 
-    override suspend fun chat(messages: List<ChatMessage>, tools: List<Tool>): LLMResponse = withContext(Dispatchers.IO) {
-        val engine = ensureEngine()
+    /**
+     * Serializes engine creation *and* inference. A single [Engine] holds the whole ~2.6GB model,
+     * so an unguarded check-then-act in [ensureEngine] lets two concurrent callers each build one
+     * and OOM the process. Concurrent turns are genuinely reachable: the in-app chat
+     * (`ChatViewModel`) and the notification quick-reply (`GhostReplyReceiver`) run on completely
+     * independent coroutine scopes. Decoding two turns at once on one native engine would also
+     * thrash a CPU-bound backend, so the whole call is held rather than just the lazy init.
+     */
+    private val inferenceLock = Mutex()
 
-        val systemPrompt = messages.firstOrNull { it.role == "system" }?.content ?: ghostSystemPrompt()
-        val history = messages.filter { it.role != "system" }
-        check(history.isNotEmpty()) { "No messages to send" }
+    private var session: CachedSession? = null
 
-        // The message actually being "sent" this call is whatever is LAST in history — a fresh
-        // user question on a normal turn, or a tool result when HavenAgent is continuing after a
-        // tool call. Everything before it is seeded as context. (Bug found on-device: assuming
-        // "last user message" is always the one to send breaks tool continuations, since the last
-        // *user* message is stale by then — the real new content is the tool result after it,
-        // which was silently getting sliced off and the same stale question resent forever.)
-        val priorTurns = history.dropLast(1)
-        val lastTurn = history.last()
-        val lastNativeMessage = lastTurn.toSeedMessage()
-            ?: error("Ghost: last message (role=${lastTurn.role}) has nothing to send")
-
-        val response = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(systemPrompt),
-                initialMessages = priorTurns.mapNotNull { it.toSeedMessage() },
-                tools = tools.map { tool(it.toOpenApiTool()) },
-                automaticToolCalling = false
-            )
-        ).use { conversation -> conversation.sendMessage(lastNativeMessage) }
-
-        if (response.toolCalls.isNotEmpty()) {
-            LLMResponse(
-                content = null,
-                toolCalls = response.toolCalls.map { ToolCall(id = it.name, functionName = it.name, arguments = mapToJson(it.arguments).toString()) }
-            )
-        } else {
-            LLMResponse(content = response.extractText(), toolCalls = null)
+    /**
+     * A live [Conversation] kept between calls so its KV cache can be reused.
+     *
+     * Rebuilding the conversation every call meant re-prefilling the identical prefix — system
+     * prompt plus every tool declaration, ~2,300 tokens — from scratch each time, and a
+     * tool-calling turn paid that two or three times over as HavenAgent looped. Holding the session
+     * lets the engine prefill only what's actually new.
+     *
+     * Correctness matters more than the speedup here: a session reused when it shouldn't be would
+     * silently answer from the wrong context, which is far worse than being slow. So [canContinue]
+     * verifies the entire prefix rather than trusting a counter — the system prompt, the tool set,
+     * and every prior message must match what this session was actually fed.
+     */
+    private class CachedSession(
+        val conversation: Conversation,
+        val systemPrompt: String,
+        val toolsSignature: String,
+        var sentHistory: List<ChatMessage>
+    ) {
+        fun canContinue(
+            currentSystemPrompt: String,
+            currentToolsSignature: String,
+            priorTurns: List<ChatMessage>
+        ): Boolean {
+            if (currentSystemPrompt != systemPrompt) return false
+            if (currentToolsSignature != toolsSignature) return false
+            // Everything before the new message must be exactly what this session already consumed,
+            // in the same order — otherwise the engine's cached state doesn't describe this history.
+            // Note assistant turns are compared too: the model's own output is part of that state.
+            if (priorTurns.size != sentHistory.size) return false
+            return priorTurns.zip(sentHistory).all { (incoming, sent) ->
+                incoming.role == sent.role && incoming.content == sent.content
+            }
         }
+
+        fun close() = runCatching { conversation.close() }
+    }
+
+    override suspend fun chat(messages: List<ChatMessage>, tools: List<Tool>): LLMResponse = withContext(Dispatchers.IO) {
+        inferenceLock.withLock {
+            val engine = ensureEngine()
+
+            val systemPrompt = messages.firstOrNull { it.role == "system" }?.content ?: ghostSystemPrompt()
+            val history = messages.filter { it.role != "system" }
+            check(history.isNotEmpty()) { "No messages to send" }
+
+            // The message actually being "sent" this call is whatever is LAST in history — a fresh
+            // user question on a normal turn, or a tool result when HavenAgent is continuing after a
+            // tool call. Everything before it is seeded as context. (Bug found on-device: assuming
+            // "last user message" is always the one to send breaks tool continuations, since the last
+            // *user* message is stale by then — the real new content is the tool result after it,
+            // which was silently getting sliced off and the same stale question resent forever.)
+            val priorTurns = history.dropLast(1)
+            val lastTurn = history.last()
+            val lastNativeMessage = lastTurn.toSeedMessage()
+                ?: error("Ghost: last message (role=${lastTurn.role}) has nothing to send")
+
+            val toolsSignature = tools.joinToString(",") { it.name }
+            val reusable = session?.takeIf { it.canContinue(systemPrompt, toolsSignature, priorTurns) }
+
+            val response = if (reusable != null) {
+                // Cache hit: the engine still holds the KV cache for this exact prefix, so only the
+                // new message needs prefilling instead of the whole system prompt + tools + history.
+                Log.i(TAG, "session REUSED (prefix ${priorTurns.size} msgs, ${tools.size} tools)")
+                reusable.conversation.sendMessage(lastNativeMessage)
+            } else {
+                Log.i(TAG, "session REBUILT (prefix ${priorTurns.size} msgs, ${tools.size} tools) — " +
+                    "reason=${if (session == null) "no session" else "prefix/tools/prompt changed"}")
+                session?.close()
+                val conversation = engine.createConversation(
+                    ConversationConfig(
+                        systemInstruction = Contents.of(systemPrompt),
+                        initialMessages = priorTurns.mapNotNull { it.toSeedMessage() },
+                        tools = tools.map { tool(it.toOpenApiTool()) },
+                        automaticToolCalling = false
+                    )
+                )
+                session = CachedSession(conversation, systemPrompt, toolsSignature, history)
+                conversation.sendMessage(lastNativeMessage)
+            }
+
+            val llmResponse = if (response.toolCalls.isNotEmpty()) {
+                LLMResponse(
+                    content = null,
+                    // Index-suffixed so two calls to the same tool in one turn stay distinguishable —
+                    // tool-result matching keys off this id.
+                    toolCalls = response.toolCalls.mapIndexed { i, call ->
+                        ToolCall(id = "${call.name}_$i", functionName = call.name, arguments = mapToJson(call.arguments).toString())
+                    }
+                )
+            } else {
+                LLMResponse(content = response.extractText(), toolCalls = null)
+            }
+
+            // The reply the model just produced is now part of the session's own state, so record it
+            // as sent. Without this, the next turn's priorTurns (which include that assistant turn,
+            // appended by HavenAgent) would never line up and every continuation would miss the
+            // cache. Content is mirrored exactly as HavenAgent will append it, since that's what
+            // canContinue compares.
+            session?.sentHistory = history + ChatMessage(
+                role = "assistant",
+                content = llmResponse.content.orEmpty(),
+                toolCalls = llmResponse.toolCalls
+            )
+
+            llmResponse
+        }
+    }
+
+    /**
+     * Drops the cached engine and frees the ~2.6GB it holds. Must be called when the model file is
+     * deleted, otherwise this class keeps serving inference from an engine backed by a file that no
+     * longer exists — Settings would show "not downloaded" while chat carried on working until the
+     * process died.
+     */
+    suspend fun releaseEngine() = inferenceLock.withLock {
+        // Session first: it holds a Conversation belonging to the engine being torn down.
+        session?.close()
+        session = null
+        engine?.close()
+        engine = null
     }
 
     private fun Message.extractText(): String? =
@@ -104,6 +207,7 @@ class GhostProvider @Inject constructor(
         // CPU is slower per-token but predictable and already proven to complete in well under a
         // minute. Worth revisiting GPU later with a proper "warming up" state and a background
         // warm-up pass, not as a silent first-message surprise.
+        Log.i(TAG, "ENGINE INIT — loading model from disk (expensive; should be rare)")
         val eng = Engine(EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.CPU())).also { it.initialize() }
         engine = eng
         return eng

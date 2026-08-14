@@ -64,19 +64,29 @@ class CalendarTools @Inject constructor(
         "get_month_events" -> repository.getMonthEvents().toResultJson()
         "create_event" -> {
             val args = JSONObject(argumentsJson)
-            repository.createEvent(
-                CalendarEvent(
-                    id = "",
-                    title = args.getString("title"),
-                    description = args.optString("description", "").ifBlank { null },
-                    startTime = parseDate(args.getString("start_time")),
-                    endTime = parseDate(args.getString("end_time")),
-                    location = args.optString("location", "").ifBlank { null },
-                    calendarName = null
-                )
-            )
-            refreshBus.notify(RefreshTarget.CALENDAR)
-            JSONObject().put("status", "created").toString()
+            val start = parseDate(args.getString("start_time"))
+            val end = parseDate(args.getString("end_time"))
+            when {
+                start == null || end == null -> JSONObject().put(
+                    "error",
+                    "Could not parse start_time/end_time. Use ISO 8601 with no timezone suffix, e.g. 2026-08-14T14:00:00"
+                ).toString()
+                else -> {
+                    repository.createEvent(
+                        CalendarEvent(
+                            id = "",
+                            title = args.getString("title"),
+                            description = args.optString("description", "").ifBlank { null },
+                            startTime = start,
+                            endTime = end,
+                            location = args.optString("location", "").ifBlank { null },
+                            calendarName = null
+                        )
+                    )
+                    refreshBus.notify(RefreshTarget.CALENDAR)
+                    JSONObject().put("status", "created").toString()
+                }
+            }
         }
         "delete_event" -> {
             val args = JSONObject(argumentsJson)
@@ -87,7 +97,13 @@ class CalendarTools @Inject constructor(
         else -> JSONObject().put("error", "unknown tool: $functionName").toString()
     }
 
-    private fun parseDate(iso: String): Date = isoFormat.get().parse(iso) ?: Date()
+    /**
+     * Returns null rather than defaulting to "now" on unparseable input. Silently substituting the
+     * current time would create a real event in the user's actual calendar at the wrong time —
+     * handing the error back to the model instead lets it retry with a corrected format.
+     */
+    private fun parseDate(iso: String): Date? =
+        try { isoFormat.get().parse(iso) } catch (e: java.text.ParseException) { null }
 
     private fun List<CalendarEvent>.toResultJson(): String {
         val events = JSONArray()

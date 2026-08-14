@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -88,28 +89,32 @@ fun ArticleWebViewOverlay(
                     }
                 }
 
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { context ->
-                        WebView(context).apply {
-                            settings.javaScriptEnabled = true
-                            webViewClient = object : WebViewClient() {
-                                // Only allow navigation within http/https — blocks scheme
-                                // hijacking (intent://, file://, javascript:, etc.) from
-                                // article pages or their embedded content.
-                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                    val scheme = request.url.scheme?.lowercase()
-                                    return scheme != "http" && scheme != "https"
+                // Keyed on the URL so each article gets a fresh WebView that loads exactly once in
+                // `factory`. The previous `update { if (webView.url != current.url) loadUrl(...) }`
+                // could loop: news links (Google News especially) redirect, so after loading,
+                // webView.url no longer equals the article URL and every recomposition re-triggered
+                // the load. A new WebView per article also avoids carrying page state between them.
+                key(current.url) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { context ->
+                            WebView(context).apply {
+                                settings.javaScriptEnabled = true
+                                webViewClient = object : WebViewClient() {
+                                    // Only allow navigation within http/https — blocks scheme
+                                    // hijacking (intent://, file://, javascript:, etc.) from
+                                    // article pages or their embedded content.
+                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                        val scheme = request.url.scheme?.lowercase()
+                                        return scheme != "http" && scheme != "https"
+                                    }
                                 }
+                                loadUrl(current.url)
                             }
-                        }
-                    },
-                    update = { webView ->
-                        if (webView.url != current.url) {
-                            webView.loadUrl(current.url)
-                        }
-                    }
-                )
+                        },
+                        onRelease = { it.destroy() }
+                    )
+                }
             }
         }
     }

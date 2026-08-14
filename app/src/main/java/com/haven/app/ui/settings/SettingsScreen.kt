@@ -83,6 +83,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
         rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
     } else null
 
+    val contactsPermission = rememberPermissionState(Manifest.permission.READ_CONTACTS)
+    val context = androidx.compose.ui.platform.LocalContext.current
+
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -487,10 +490,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        SettingLabel("Bubble & persistent notification")
+                        SettingLabel("Floating chat bubble")
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Chat with Ghost from anywhere without opening Haven — a persistent notification with quick reply, and (if you enable bubbles for Haven in system settings) a floating chat bubble.",
+                            "Reach Ghost from anywhere as a floating bubble over other apps. The shade notification is hidden while the bubble is active — it only reappears if bubbles are turned off for Haven.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -504,6 +507,85 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                             viewModel.setQuickAccessEnabled(checked)
                         }
                     )
+                }
+
+                if (quickAccessEnabled) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Bubbles are off for Haven by default — Android requires you to allow them per app, and no app can grant that for you.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Button(
+                        onClick = { context.startActivity(bubbleSettingsIntent(context)) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Allow bubbles for Haven")
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── Web Search ────────────────────────────────────────────────────
+            SectionHeader("Web Search")
+            SectionCard {
+                SettingLabel("Google Custom Search")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Lets Ghost search the web and read real results instead of just answering from what it already knows. " +
+                        "Get a free API key at console.cloud.google.com and a Search Engine ID at programmablesearchengine.google.com " +
+                        "(100 free searches/day).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                ApiKeyField(
+                    label = "Search API Key",
+                    placeholder = "AIza...",
+                    initialValue = viewModel.getApiKey(Keys.GOOGLE_SEARCH_API_KEY),
+                    onSave = { viewModel.saveApiKey(Keys.GOOGLE_SEARCH_API_KEY, it) }
+                )
+                Spacer(Modifier.height(8.dp))
+                ApiKeyField(
+                    label = "Search Engine ID (cx)",
+                    placeholder = "e.g. a1b2c3d4e5f6g7h8i",
+                    initialValue = viewModel.getApiKey(Keys.GOOGLE_SEARCH_CX),
+                    onSave = { viewModel.saveApiKey(Keys.GOOGLE_SEARCH_CX, it) }
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── Device Control ───────────────────────────────────────────────
+            SectionHeader("Device Control")
+            SectionCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SettingLabel("Contacts access")
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Lets Ghost look up a saved contact's number when you ask it to call or text someone by name.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (contactsPermission.status.isGranted) {
+                        Text(
+                            "Granted",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        TextButton(onClick = { contactsPermission.launchPermissionRequest() }) {
+                            Text("Grant")
+                        }
+                    }
                 }
             }
 
@@ -711,4 +793,19 @@ private fun ApiKeyField(
         },
         singleLine = true
     )
+}
+
+/**
+ * Deep-links to the per-app bubble setting. Bubbles are opt-in per app on Android 11+ and an app
+ * can't grant that itself, so the best it can do is land the user on the exact screen instead of
+ * telling them to hunt for it. Falls back to the app's notification settings if the OEM's Settings
+ * app doesn't handle the bubble-specific action.
+ */
+private fun bubbleSettingsIntent(context: android.content.Context): android.content.Intent {
+    val bubbleIntent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+    val resolves = context.packageManager.resolveActivity(bubbleIntent, 0) != null
+    return if (resolves) bubbleIntent
+    else android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
 }

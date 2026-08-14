@@ -5,6 +5,7 @@ import com.haven.app.data.remote.claude.ClaudeApi
 import com.haven.app.data.remote.gemini.GeminiApi
 import com.haven.app.data.remote.stocks.StocksApi
 import com.haven.app.data.remote.weather.WeatherApi
+import com.haven.app.data.remote.websearch.WebSearchApi
 import com.haven.app.util.ApiConstants
 import com.haven.app.util.KeystoreHelper
 import com.haven.app.util.Keys
@@ -129,4 +130,33 @@ object NetworkModule {
     @Singleton
     fun provideGeminiApi(@Named("gemini") retrofit: Retrofit): GeminiApi =
         retrofit.create(GeminiApi::class.java)
+
+    @Provides
+    @Singleton
+    @Named("websearch")
+    fun provideWebSearchOkHttp(keystoreHelper: KeystoreHelper): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val original = chain.request()
+            val url = original.url.newBuilder()
+                .addQueryParameter("key", keystoreHelper.get(Keys.GOOGLE_SEARCH_API_KEY).orEmpty())
+                .addQueryParameter("cx", keystoreHelper.get(Keys.GOOGLE_SEARCH_CX).orEmpty())
+                .build()
+            chain.proceed(original.newBuilder().url(url).build())
+        }
+        .build()
+
+    @Provides
+    @Singleton
+    @Named("websearch")
+    fun provideWebSearchRetrofit(@Named("websearch") okHttp: OkHttpClient, moshi: Moshi): Retrofit =
+        Retrofit.Builder()
+            .baseUrl(ApiConstants.GOOGLE_SEARCH_BASE_URL)
+            .client(okHttp)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideWebSearchApi(@Named("websearch") retrofit: Retrofit): WebSearchApi =
+        retrofit.create(WebSearchApi::class.java)
 }

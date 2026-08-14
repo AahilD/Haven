@@ -21,7 +21,7 @@ import com.haven.app.data.local.db.entity.StockEntity
         MessageEntity::class,
         GhostMemoryEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class HavenDatabase : RoomDatabase() {

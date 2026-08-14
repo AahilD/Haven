@@ -13,6 +13,8 @@ import com.haven.app.data.model.Stock
 import com.haven.app.data.model.Task
 import com.haven.app.data.model.Weather
 import com.haven.app.data.remote.google.CalendarRepository
+import com.haven.app.data.remote.google.DEFAULT_LIST
+import com.haven.app.data.remote.google.TaskListInfo
 import com.haven.app.data.remote.google.TasksRepository
 import com.haven.app.data.remote.news.NewsRepository
 import com.haven.app.data.remote.stocks.StocksRepository
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -177,10 +180,40 @@ class DashboardViewModel @Inject constructor(
         return calendarRepository.getEventsForMonth(monthOffset)
     }
 
+    // ── Calendar mutations ────────────────────────────────────────────────────
+
+    fun addEvent(event: CalendarEvent) {
+        viewModelScope.launch {
+            runCatching { calendarRepository.createEvent(event) }
+            loadCalendar()
+        }
+    }
+
+    fun updateEvent(event: CalendarEvent) {
+        viewModelScope.launch {
+            runCatching { calendarRepository.updateEvent(event) }
+            loadCalendar()
+        }
+    }
+
+    fun deleteEvent(eventId: String) {
+        viewModelScope.launch {
+            runCatching { calendarRepository.deleteEvent(eventId) }
+            loadCalendar()
+        }
+    }
+
     // ── Tasks ─────────────────────────────────────────────────────────────────
 
     private val _tasksState = MutableStateFlow<TasksUiState>(TasksUiState.NotConnected)
     val tasksState: StateFlow<TasksUiState> = _tasksState.asStateFlow()
+
+    // Which task list ("group") the card is showing. Null = the account default.
+    private val _taskLists = MutableStateFlow<List<TaskListInfo>>(emptyList())
+    val taskLists: StateFlow<List<TaskListInfo>> = _taskLists.asStateFlow()
+
+    private val _selectedTaskList = MutableStateFlow(DEFAULT_LIST)
+    val selectedTaskList: StateFlow<String> = _selectedTaskList.asStateFlow()
 
     fun loadTasks() {
         if (!googleAuthManager.isSignedIn()) {
@@ -190,11 +223,65 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch {
             _tasksState.value = TasksUiState.Loading
             try {
-                val tasks = tasksRepository.getTasks()
+                if (_taskLists.value.isEmpty()) {
+                    _taskLists.value = tasksRepository.getTaskLists()
+                }
+                val tasks = tasksRepository.getTasks(_selectedTaskList.value)
                 _tasksState.value = TasksUiState.Success(tasks)
             } catch (e: Exception) {
                 _tasksState.value = TasksUiState.Error(e.message ?: "Failed to load tasks")
             }
+        }
+    }
+
+    fun selectTaskList(listId: String) {
+        _selectedTaskList.value = listId
+        loadTasks()
+    }
+
+    // ── Task mutations ────────────────────────────────────────────────────────
+
+    /** Optimistically drops the task from the visible list, then reconciles with the server. */
+    fun setTaskCompleted(task: Task, completed: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                if (completed) tasksRepository.completeTask(task.id, task.taskListId)
+                else tasksRepository.uncompleteTask(task.id, task.taskListId)
+            }
+            loadTasks()
+        }
+    }
+
+    fun addTask(title: String, notes: String?, due: java.util.Date?) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            runCatching {
+                tasksRepository.createTask(
+                    Task(
+                        id = "",
+                        title = title.trim(),
+                        notes = notes?.trim()?.ifBlank { null },
+                        due = due,
+                        completed = false,
+                        taskListId = _selectedTaskList.value
+                    )
+                )
+            }
+            loadTasks()
+        }
+    }
+
+    fun updateTask(task: Task) {
+        viewModelScope.launch {
+            runCatching { tasksRepository.updateTask(task) }
+            loadTasks()
+        }
+    }
+
+    fun deleteTask(task: Task) {
+        viewModelScope.launch {
+            runCatching { tasksRepository.deleteTask(task.id, task.taskListId) }
+            loadTasks()
         }
     }
 
@@ -268,5 +355,42 @@ class DashboardViewModel @Inject constructor(
 
     fun setCardSize(type: CardType, size: CardSize) {
         viewModelScope.launch { prefs.saveCardSize(type, size) }
+    }
+
+    // ── Card order ────────────────────────────────────────────────────────────
+
+    // Live order during a drag. Null means "no drag in progress, use the persisted order" — a drag
+    // reorders this in memory on every frame and only writes to DataStore once on drop, since
+    // persisting per-frame meant dozens of serialized disk writes during a single gesture.
+    private val _draggingOrder = MutableStateFlow<List<CardType>?>(null)
+
+    val cardOrder: StateFlow<List<CardType>> = combine(
+        prefs.cardOrderFlow,
+        _draggingOrder
+    ) { persisted, dragging -> dragging ?: persisted }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CardType.entries.toList())
+
+    fun moveCard(from: Int, to: Int) {
+        val current = (_draggingOrder.value ?: cardOrder.value).toMutableList()
+        if (from !in current.indices || to !in current.indices) return
+        current.add(to, current.removeAt(from))
+        _draggingOrder.value = current
+    }
+
+    fun commitCardOrder() {
+        val order = _draggingOrder.value ?: return
+        viewModelScope.launch {
+            prefs.saveCardOrder(order)
+            _draggingOrder.value = null
+        }
+    }
+
+    // ── Chat overlay visibility (persisted across process death) ──────────────
+
+    val chatOpen: StateFlow<Boolean> = prefs.chatOpenFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setChatOpen(open: Boolean) {
+        viewModelScope.launch { prefs.saveChatOpen(open) }
     }
 }

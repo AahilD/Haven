@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.GET_ACCOUNTS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Notification quick-replies run Ghost inference (60-110s), far past a BroadcastReceiver's
+         ~10s budget, so the work runs in a foreground service instead. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Needed for DeviceTools.open_app to enumerate installed launchable apps on Android 11+ -->
     <queries>
@@ -61,6 +66,11 @@
         <receiver
             android:name="com.haven.app.notification.GhostReplyReceiver"
             android:exported="false" />
+
+        <service
+            android:name="com.haven.app.notification.GhostReplyService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 
 </manifest>

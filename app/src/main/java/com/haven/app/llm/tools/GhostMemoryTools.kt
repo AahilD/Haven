@@ -28,8 +28,21 @@ class GhostMemoryTools @Inject constructor(
             ),
             Tool(
                 name = "list_memories",
-                description = "Get everything currently remembered about the user",
+                description = "Get everything currently remembered about the user. Prefer search_memories if you're looking " +
+                    "for something specific — use this when you need the full picture instead.",
                 parameters = mapOf("type" to "object", "properties" to emptyMap<String, Any>())
+            ),
+            Tool(
+                name = "search_memories",
+                description = "Search remembered facts/preferences about the user for ones relevant to the current topic. " +
+                    "Call this when personal context might change your answer, rather than assuming you know nothing about the user.",
+                parameters = mapOf(
+                    "type" to "object",
+                    "properties" to mapOf(
+                        "query" to mapOf("type" to "string", "description" to "Keyword or topic to search remembered facts for")
+                    ),
+                    "required" to listOf("query")
+                )
             ),
             Tool(
                 name = "forget",
@@ -62,6 +75,14 @@ class GhostMemoryTools @Inject constructor(
             val args = JSONObject(argumentsJson)
             memoryDao.deleteById(args.getLong("id"))
             JSONObject().put("status", "forgotten").toString()
+        }
+        "search_memories" -> {
+            val args = JSONObject(argumentsJson)
+            val memories = JSONArray()
+            memoryDao.search(args.getString("query")).forEach { memory ->
+                memories.put(JSONObject().put("id", memory.id).put("fact", memory.content))
+            }
+            JSONObject().put("memories", memories).toString()
         }
         else -> JSONObject().put("error", "unknown tool: $functionName").toString()
     }

@@ -26,4 +26,7 @@ interface ConversationDao {
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM conversations WHERE id = :id)")
+    suspend fun exists(id: Long): Boolean
 }

@@ -20,4 +20,10 @@ interface GhostMemoryDao {
 
     @Query("DELETE FROM ghost_memory WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("SELECT COUNT(*) FROM ghost_memory")
+    suspend fun count(): Int
+
+    @Query("SELECT * FROM ghost_memory WHERE content LIKE '%' || :query || '%' ORDER BY createdAt ASC")
+    suspend fun search(query: String): List<GhostMemoryEntity>
 }

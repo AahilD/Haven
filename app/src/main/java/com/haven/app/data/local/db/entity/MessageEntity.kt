@@ -23,5 +23,6 @@ data class MessageEntity(
     val role: String,              // "user" | "assistant" — only visible turns are persisted
     val content: String,
     val providerName: String?,     // e.g. "Claude" | "Gemini", null for user messages
-    val timestamp: Long
+    val timestamp: Long,
+    val durationMs: Long? = null   // wall-clock time to generate this message, null for user messages
 )

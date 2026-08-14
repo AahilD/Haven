@@ -42,12 +42,25 @@ class ChatViewModel @Inject constructor(
     private var lastUserText: String? = null
     private var isQuickAccessSession = false
 
+    init {
+        // Rebuild the last open conversation from disk. The process gets killed often (Haven holds
+        // ~2.8GB while the Ghost model is loaded), and without this the user lands on a blank thread
+        // every time they switch apps and come back — the messages were in the DB the whole time,
+        // just never reloaded.
+        viewModelScope.launch {
+            prefs.activeConversationIdFlow.first()?.let { id ->
+                if (conversationDao.exists(id)) switchConversation(id)
+            }
+        }
+    }
+
     private fun systemMessage() = ChatMessage(role = "system", content = ghostSystemPrompt())
 
     fun newConversation() {
         _activeConversationId.value = null
         lastUserText = null
         _messages.value = listOf(systemMessage())
+        if (!isQuickAccessSession) viewModelScope.launch { prefs.saveActiveConversationId(null) }
     }
 
     fun switchConversation(id: Long) {
@@ -56,8 +69,9 @@ class ChatViewModel @Inject constructor(
             _activeConversationId.value = id
             lastUserText = null
             _messages.value = listOf(systemMessage()) + history.map {
-                ChatMessage(role = it.role, content = it.content, providerName = it.providerName)
+                ChatMessage(role = it.role, content = it.content, providerName = it.providerName, durationMs = it.durationMs)
             }
+            if (!isQuickAccessSession) prefs.saveActiveConversationId(id)
         }
     }
 
@@ -83,6 +97,10 @@ class ChatViewModel @Inject constructor(
     }
 
     fun sendMessage(text: String) {
+        // Guard against overlapping turns. Ghost's on-device inference takes ~60s, so double-sends
+        // are easy to trigger, and two in-flight turns interleave writes to both _messages and the
+        // DB — and would drive two concurrent GhostProvider.chat() calls.
+        if (_isLoading.value) return
         lastUserText = text
         _messages.value = _messages.value + ChatMessage(role = "user", content = text)
         runTurn(text)
@@ -90,6 +108,7 @@ class ChatViewModel @Inject constructor(
 
     /** Retries the last failed turn: strips the trailing error bubble(s) and resends the same user text. */
     fun retryLastMessage() {
+        if (_isLoading.value) return
         val text = lastUserText ?: return
         _messages.value = _messages.value.let { list ->
             val cutIndex = list.indexOfLast { it.role == "user" && it.content == text }
@@ -106,13 +125,15 @@ class ChatViewModel @Inject constructor(
             when (val result = sender.send(conversationIdBefore, userText)) {
                 is SendResult.Success -> {
                     _activeConversationId.value = result.conversationId
-                    if (conversationIdBefore == null && isQuickAccessSession) {
-                        prefs.saveQuickAccessConversationId(result.conversationId)
+                    if (conversationIdBefore == null) {
+                        if (isQuickAccessSession) prefs.saveQuickAccessConversationId(result.conversationId)
+                        else prefs.saveActiveConversationId(result.conversationId)
                     }
                     _messages.value = _messages.value + ChatMessage(
                         role = "assistant",
                         content = result.assistantText,
-                        providerName = result.providerName
+                        providerName = result.providerName,
+                        durationMs = result.durationMs
                     )
                 }
                 is SendResult.Failed -> {

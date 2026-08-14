@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,9 +57,14 @@ fun CalendarCard(
     state: CalendarUiState,
     size: CardSize,
     onResize: (CardSize) -> Unit,
-    onFetchMonth: suspend (Int) -> List<CalendarEvent>
+    onFetchMonth: suspend (Int) -> List<CalendarEvent>,
+    onAddEvent: (CalendarEvent) -> Unit = {},
+    onUpdateEvent: (CalendarEvent) -> Unit = {},
+    onDeleteEvent: (String) -> Unit = {}
 ) {
     var selectedDate by remember { mutableStateOf<Date?>(null) }
+    var editingEvent by remember { mutableStateOf<CalendarEvent?>(null) }
+    var addingOnDate by remember { mutableStateOf<Date?>(null) }
     val currentMonthEvents = (state as? CalendarUiState.Success)?.events.orEmpty()
 
     // Events for whichever month is currently displayed in the LARGE (month grid) view —
@@ -118,19 +124,50 @@ fun CalendarCard(
         DayEventsDialog(
             date = date,
             events = displayedEvents.filter { it.startTime.isSameDay(date) },
-            onDismiss = { selectedDate = null }
+            onDismiss = { selectedDate = null },
+            onEventClick = { editingEvent = it },
+            onAddEvent = { addingOnDate = date }
+        )
+    }
+
+    addingOnDate?.let { date ->
+        EventEditorDialog(
+            event = null,
+            defaultDate = date,
+            onDismiss = { addingOnDate = null },
+            onSave = { onAddEvent(it); addingOnDate = null; selectedDate = null },
+            onDelete = null
+        )
+    }
+
+    editingEvent?.let { event ->
+        EventEditorDialog(
+            event = event,
+            defaultDate = event.startTime,
+            onDismiss = { editingEvent = null },
+            onSave = { onUpdateEvent(it); editingEvent = null; selectedDate = null },
+            onDelete = { onDeleteEvent(event.id); editingEvent = null; selectedDate = null }
         )
     }
 }
 
 @Composable
-private fun DayEventsDialog(date: Date, events: List<CalendarEvent>, onDismiss: () -> Unit) {
+private fun DayEventsDialog(
+    date: Date,
+    events: List<CalendarEvent>,
+    onDismiss: () -> Unit,
+    onEventClick: (CalendarEvent) -> Unit,
+    onAddEvent: () -> Unit
+) {
     val dayFmt = remember { SimpleDateFormat("EEEE, MMM d", Locale.getDefault()) }
     val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
+            TextButton(onClick = onAddEvent) { Text("Add event") }
+        },
+        dismissButton = {
             TextButton(onClick = onDismiss) { Text("Close") }
         },
         title = { Text(dayFmt.format(date)) },
@@ -147,7 +184,7 @@ private fun DayEventsDialog(date: Date, events: List<CalendarEvent>, onDismiss: 
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(events.sortedBy { it.startTime }) { event ->
-                        Column {
+                        Column(modifier = Modifier.clickable { onEventClick(event) }) {
                             Text(
                                 text = event.title,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -561,4 +598,159 @@ private fun Date.isSameDay(other: Date): Boolean {
 private fun Calendar.isSameDay(other: Calendar): Boolean {
     return get(Calendar.YEAR) == other.get(Calendar.YEAR) &&
             get(Calendar.DAY_OF_YEAR) == other.get(Calendar.DAY_OF_YEAR)
+}
+
+/**
+ * Add/edit sheet for a calendar event. `event == null` means create, in which case the times
+ * default to the next whole hour on [defaultDate] so the common case needs no typing.
+ *
+ * Deliberately a plain date + two time fields rather than a full picker stack: the underlying
+ * repository only models title/description/location/start/end, and an all-day or recurring event
+ * editor would imply support this doesn't have (updateEvent patches the existing event precisely so
+ * it doesn't clobber recurrence it can't represent).
+ */
+@Composable
+private fun EventEditorDialog(
+    event: CalendarEvent?,
+    defaultDate: Date,
+    onDismiss: () -> Unit,
+    onSave: (CalendarEvent) -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    val dateFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.US) }
+
+    val defaultStart = remember(defaultDate) {
+        Calendar.getInstance().apply {
+            time = defaultDate
+            add(Calendar.HOUR_OF_DAY, 1)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.time
+    }
+    val defaultEnd = remember(defaultStart) {
+        Calendar.getInstance().apply { time = defaultStart; add(Calendar.HOUR_OF_DAY, 1) }.time
+    }
+
+    var title by remember { mutableStateOf(event?.title.orEmpty()) }
+    var location by remember { mutableStateOf(event?.location.orEmpty()) }
+    var description by remember { mutableStateOf(event?.description.orEmpty()) }
+    var dateText by remember { mutableStateOf(dateFmt.format(event?.startTime ?: defaultDate)) }
+    var startText by remember { mutableStateOf(timeFmt.format(event?.startTime ?: defaultStart)) }
+    var endText by remember { mutableStateOf(timeFmt.format(event?.endTime ?: defaultEnd)) }
+
+    fun combine(dateStr: String, timeStr: String): Date? = runCatching {
+        val d = dateFmt.parse(dateStr) ?: return null
+        val t = timeFmt.parse(timeStr) ?: return null
+        val tc = Calendar.getInstance().apply { time = t }
+        Calendar.getInstance().apply {
+            time = d
+            set(Calendar.HOUR_OF_DAY, tc.get(Calendar.HOUR_OF_DAY))
+            set(Calendar.MINUTE, tc.get(Calendar.MINUTE))
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.time
+    }.getOrNull()
+
+    val start = combine(dateText, startText)
+    val end = combine(dateText, endText)
+    val timesInvalid = start == null || end == null
+    val endBeforeStart = start != null && end != null && !end.after(start)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (event == null) "New event" else "Edit event") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = dateText,
+                    onValueChange = { dateText = it },
+                    label = { Text("Date") },
+                    placeholder = { Text("yyyy-MM-dd") },
+                    singleLine = true,
+                    isError = start == null && dateText.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = startText,
+                        onValueChange = { startText = it },
+                        label = { Text("Start") },
+                        placeholder = { Text("HH:mm") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = endText,
+                        onValueChange = { endText = it },
+                        label = { Text("End") },
+                        placeholder = { Text("HH:mm") },
+                        singleLine = true,
+                        isError = endBeforeStart,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (endBeforeStart) {
+                    Text(
+                        text = "End must be after start",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = location,
+                    onValueChange = { location = it },
+                    label = { Text("Location") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Description") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.isNotBlank() && !timesInvalid && !endBeforeStart,
+                onClick = {
+                    onSave(
+                        CalendarEvent(
+                            id = event?.id.orEmpty(),
+                            title = title.trim(),
+                            description = description.trim().ifBlank { null },
+                            startTime = start!!,
+                            endTime = end!!,
+                            location = location.trim().ifBlank { null },
+                            calendarName = null
+                        )
+                    )
+                }
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        }
+    )
 }
