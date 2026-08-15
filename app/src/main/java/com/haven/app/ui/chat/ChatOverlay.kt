@@ -46,7 +46,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -551,7 +551,7 @@ private fun SourceCards(citations: List<Citation>) {
                 Column(modifier = Modifier.padding(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = if (citation.kind == Citation.Kind.WIKI) Icons.Default.MenuBook
+                            imageVector = if (citation.kind == Citation.Kind.WIKI) Icons.AutoMirrored.Filled.MenuBook
                                           else Icons.Default.Public,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
