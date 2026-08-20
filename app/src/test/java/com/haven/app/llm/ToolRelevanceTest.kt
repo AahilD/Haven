@@ -14,10 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Selection is ranked over the tools' **real declarations**, so these run against the actual
- * `Tool` objects rather than stand-ins. A fixture with `description = name` would pass while the
- * shipped descriptions failed, which is precisely the bug class this replaced — the old keyword
- * matcher never read a description at all.
+ * Runs against the **real** tool declarations, not fixtures: a stand-in with `description = name`
+ * would pass while the shipped descriptions failed, which is the bug class this replaced.
  */
 class ToolRelevanceTest {
 
@@ -32,10 +30,8 @@ class ToolRelevanceTest {
     // ── the always-offered core ─────────────────────────────────────────────
 
     /**
-     * The regression that produced "web search failed": knowledge tools were keyword-gated, and
-     * "do some research on X" contains none of the keywords, so the model was never offered a way
-     * to look anything up. Ranking doesn't fix this on its own — the give-away word is a product
-     * name that scores against nothing — so search stays unconditional.
+     * Ranking can't fix this on its own — the give-away word is a product name that scores against
+     * nothing — so search stays unconditional.
      */
     @Test
     fun `search is always offered, whatever the phrasing`() {
@@ -61,11 +57,9 @@ class ToolRelevanceTest {
     }
 
     /**
-     * The incidental single-word collisions the floor was calibrated against — the two highest
-     * scoring wrong answers found while measuring. "phones" folds to "phone", which is in
-     * call_number's description; "rust and go" brushes the calendar group. Both score under 2.0
-     * where a genuine match scores over 3.0, and the floor sits between. If a change to the aliases
-     * or the descriptions narrows that gap, these fail before a user notices the extra prefill.
+     * The two highest-scoring wrong answers found while calibrating: "phones" folds to "phone" in
+     * call_number's description, "rust and go" brushes calendar. Both score under 2.0 where genuine
+     * matches score over 3.0. If a change narrows that gap, these fail first.
      */
     @Test
     fun `incidental word collisions stay below the floor`() {
@@ -74,9 +68,8 @@ class ToolRelevanceTest {
     }
 
     /**
-     * The old hard include: any first-person word pulled in calendar, tasks *and* memory at once —
-     * twelve schemas for a question about a camera. The boost is now smaller than the floor, so it
-     * can only rescue a group that already partly matched.
+     * The old hard include pulled in calendar, tasks *and* memory on any first-person word — twelve
+     * schemas for a camera question. The boost is now below the floor, so it can't do that.
      */
     @Test
     fun `first-person phrasing alone does not drag in the personal groups`() {
@@ -119,9 +112,8 @@ class ToolRelevanceTest {
     // ── the misses that motivated the rewrite ───────────────────────────────
 
     /**
-     * Both of these were live bugs under keyword matching, and both were words sitting in the tool's
-     * own description the whole time. They're regression tests for the *approach*, not the wording:
-     * they pass because the description is now read, not because a keyword list grew.
+     * Both were live bugs under keyword matching, and both words were sitting in the tool's own
+     * description. They pass because descriptions are now read, not because a keyword list grew.
      */
     @Test
     fun `naming the source reaches the tool that serves it`() {
@@ -145,8 +137,7 @@ class ToolRelevanceTest {
 
     @Test
     fun `a selection is a whole group, never a lone tool`() {
-        // Offering create_event without get_today_events would let Ghost book over a meeting it had
-        // no way to see.
+        // create_event without get_today_events would let Ghost book over a meeting it can't see.
         val selected = ToolRelevance.select("book me a meeting tomorrow at 3", all).map { it.name }.toSet()
         assertTrue(selected.containsAll(CalendarTools.tools.map { it.name }))
     }

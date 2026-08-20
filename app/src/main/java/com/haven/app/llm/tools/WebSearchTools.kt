@@ -79,10 +79,8 @@ class WebSearchTools @Inject constructor(
     }
 
     /**
-     * Brave wraps query matches in `<strong>` tags for UI highlighting — noise the model has to
-     * read past, and it showed up verbatim in results like
-     * "known professionally as <strong>MKBHD</strong>". Also decodes the handful of entities that
-     * actually appear in snippets.
+     * Brave wraps query matches in `<strong>` tags for UI highlighting, which reached the model
+     * verbatim. Also decodes the handful of entities that appear in snippets.
      */
     private fun String.stripHtml(): String =
         replace(Regex("<[^>]*>"), "")

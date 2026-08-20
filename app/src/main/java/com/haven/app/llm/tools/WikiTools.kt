@@ -9,12 +9,9 @@ import org.json.JSONObject
 import javax.inject.Inject
 
 /**
- * Encyclopedic lookup, separate from [WebSearchTools].
- *
- * Worth having alongside Brave rather than instead of it: Wikipedia is free and unmetered, and it
- * returns a written summary rather than search snippets, so for "who/what is X" it gives the model
- * better material and costs nothing against the 2,000/month search quota. Brave stays the tool for
- * anything Wikipedia won't have — prices, today's news, this week's releases.
+ * Encyclopedic lookup, alongside [WebSearchTools] rather than instead of it. Wikipedia is free and
+ * unmetered and returns a written summary rather than snippets, so it's better material for
+ * "who/what is X" at no cost against the search quota. Brave stays the tool for anything current.
  */
 class WikiTools @Inject constructor(
     private val api: WikipediaApi

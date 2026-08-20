@@ -19,20 +19,14 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 
 /**
- * A deliberately tiny renderer used only while a reply is streaming.
+ * A tiny renderer used only while a reply is streaming.
  *
- * The full markdown renderer rebuilds its entire composable tree whenever its content changes.
- * Re-running that several times a second tore the reply down and re-created it repeatedly, which is
- * what showed up as flickering — it's a teardown, not a repaint, so throttling only changed how
- * often it happened (80ms and 200ms both flickered).
+ * The full markdown renderer rebuilds its whole composable tree on every content change — a
+ * teardown, not a repaint, which is why it flickered at any throttle. This handles the three things
+ * Ghost emits mid-answer (bold, bullets, headings) with plain [Text] and recomposes in place.
  *
- * This handles the three things Ghost actually emits mid-answer — bold, bullets, headings — with
- * plain [Text] and an [AnnotatedString]. Cost is linear in the text and it recomposes in place
- * rather than rebuilding, so it stays visually stable while growing.
- *
- * The complete message still renders through real markdown once it's finished, which is when the
- * markdown is well-formed anyway; a half-written `**` or an unclosed list has nothing sensible to
- * render. Typography matches so the handover is invisible for ordinary prose.
+ * The finished message still renders through real markdown, which is when it's well-formed anyway.
+ * Typography matches so the handover is invisible.
  */
 @Composable
 fun StreamingText(text: String, modifier: Modifier = Modifier) {
@@ -93,10 +87,8 @@ private fun nestingIndent(spaces: Int): androidx.compose.ui.unit.Dp =
     (minOf(spaces / 2, 3) * 14).dp
 
 /**
- * Applies `**bold**` inline.
- *
- * An unclosed trailing `**` is left as-is rather than styled — mid-stream the closing marker simply
- * hasn't arrived yet, and guessing makes text flip between weights as it completes.
+ * Applies `**bold**` inline. An unclosed trailing `**` is left unstyled — mid-stream the closing
+ * marker hasn't arrived, and guessing makes text flip weight as it completes.
  */
 private fun inlineStyled(line: String): AnnotatedString = buildAnnotatedString {
     var i = 0

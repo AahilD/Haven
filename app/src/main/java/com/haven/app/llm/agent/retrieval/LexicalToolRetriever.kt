@@ -6,22 +6,12 @@ import kotlin.math.ln
 /**
  * Ranks tool groups by BM25 over their names, descriptions and [ToolGroups.aliasesFor] vocabulary.
  *
- * BM25 rather than the keyword sets it replaces, for two reasons that both bite at v3's tool count:
+ * BM25 rather than keyword sets because it scores instead of gating, and because IDF weights words
+ * by how distinctive they are within the tool corpus — "event" outweighs "get" or "list" without
+ * anyone maintaining a list saying so.
  *
- * **It scores instead of gating.** A keyword list answers yes/no, so one missing word means a tool
- * is never offered and Ghost claims it can't do something it can — the recorded failures were
- * "wikipedia" and "web". A ranked list degrades instead: a partial match still scores, and the cut
- * is made once, over everything, rather than independently per group.
- *
- * **It weights words by how distinctive they are.** IDF is computed over the tool corpus itself, so
- * "event" — which appears in one group — outweighs "get", "the" or "list", which appear in most of
- * them. That's the part hand-written keyword lists can't do and the part that decays as the corpus
- * grows: at 23 tools a stopword list would nearly do; at 60+ the discrimination has to be learned
- * from the corpus.
- *
- * What it still can't do is match a paraphrase with no shared vocabulary. That's the embedder's job
- * — see [ToolRetriever]. The [ToolGroups] alias lists are the stopgap, and the honest reason they
- * exist.
+ * It cannot match a paraphrase with no shared vocabulary; that's the embedder's job, see
+ * [ToolRetriever]. The alias lists are the stopgap.
  */
 class LexicalToolRetriever : ToolRetriever {
 
@@ -32,15 +22,10 @@ class LexicalToolRetriever : ToolRetriever {
     private val b = 0.75
 
     /**
-     * A verbatim multi-word alias is much stronger evidence than the sum of its words — "know about
-     * me" means the memory group, while "know", "about" and "me" individually mean nothing (all
-     * three are stopwords). Added outright rather than folded into the term counts so it can't be
-     * diluted by document length.
-     *
-     * Sized against measurement, not taste: a phrase hit has to outrank the strongest *incidental*
-     * single-term hit observed, which was the device group scoring 1.96 on "tell me about the latest
-     * pixel phones" via "phone" in call_number's description. At 3.0 a phrase clears that with room,
-     * which is what lets [ToolRelevance]'s floor sit between the two.
+     * A verbatim multi-word alias is stronger evidence than the sum of its words — "know about me"
+     * means the memory group, while all three words are individually stopwords. Added outright so
+     * document length can't dilute it. Sized to outrank the strongest incidental single-term hit
+     * measured (1.96), which is what lets [ToolRelevance]'s floor sit between the two.
      */
     private val phraseBonus = 3.0
 
@@ -60,14 +45,11 @@ class LexicalToolRetriever : ToolRetriever {
     )
 
     /**
-     * Rebuilding is cheap, but the set of tools only changes when the Brave key is added or removed,
-     * so the index is kept until it does. Keyed by group membership rather than by identity: `Tool`
-     * instances are recreated on every `ToolRegistry.allTools` read.
+     * Keyed by group membership, not identity — `Tool` instances are recreated on every
+     * `ToolRegistry.allTools` read.
      *
-     * `@Volatile` for visibility, and no lock beyond that: selection runs off whichever coroutine is
-     * starting a turn, so two can race here, and the worst outcome is both building an identical
-     * index and one of them winning. An index is immutable once published, so a reader either sees
-     * the old one or the new one, never a half-built one.
+     * `@Volatile` and no lock: two coroutines can race here, and the worst outcome is both building
+     * an identical index. An index is immutable once published, so no reader sees a half-built one.
      */
     @Volatile
     private var cached: Index? = null
@@ -130,14 +112,11 @@ class LexicalToolRetriever : ToolRetriever {
     }
 
     /**
-     * Function words, removed from both the query and the documents before scoring.
+     * Function words, removed from query and documents before scoring.
      *
-     * IDF is supposed to make this unnecessary — a word in every document weighs nothing — but that
-     * argument needs a corpus, and there are only as many documents here as there are tool groups.
-     * At six, a word appearing in two of them scores a *high* idf, so "what is the capital of Peru"
-     * ranked the news group top: "what" occurs in the alias phrase "what am i following" and in
-     * nowhere else. The list is small and closed on purpose — these are words that can never
-     * distinguish one tool group from another in any language the app speaks.
+     * IDF should make this unnecessary, but that argument needs a corpus and there is one document
+     * per tool group. At six, a word in two of them scores a *high* idf — "what is the capital of
+     * Peru" ranked news top because "what" appears in one alias phrase and nowhere else.
      */
     private val stopwords = setOf(
         "the", "a", "an", "and", "or", "but", "if", "of", "to", "in", "on", "at", "for", "with",
@@ -153,11 +132,7 @@ class LexicalToolRetriever : ToolRetriever {
 
     private fun normalise(text: String) = text.lowercase()
 
-    /**
-     * Plural folding only. Real stemming would collapse "meeting" into "meet" and with it the
-     * distinction between the calendar group and the device group's "meet"-ish verbs; the endings
-     * that actually cost matches here are plurals ("tasks", "events", "memories").
-     */
+    /** Plural folding only. Real stemming would collapse distinctions the groups depend on. */
     private fun tokenise(text: String): List<String> =
         text.split(Regex("[^a-z0-9']+"))
             .filter { it.length > 1 }

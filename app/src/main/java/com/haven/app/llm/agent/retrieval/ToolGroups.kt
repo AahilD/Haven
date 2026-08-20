@@ -5,20 +5,13 @@ import com.haven.app.llm.Tool
 /**
  * Which tools belong together, and the extra vocabulary that points at each group.
  *
- * Tools are selected a **group at a time** rather than individually. Ranking single tools would
- * happily offer `create_event` without `get_today_events`, leaving the model able to book over a
- * meeting it had no way to see — a group is the smallest set that's actually useful on its own.
- * Groups are also the unit v3 grows in (Gmail, Drive, Photos, Contacts), so this is the file that
- * gets edited when a domain is added.
+ * Tools are selected a **group at a time**: ranking single tools would offer `create_event` without
+ * `get_today_events`, letting the model book over a meeting it couldn't see. Groups are also the
+ * unit new domains are added in, so this is the file a new tool set edits.
  *
- * [aliases] exist because a tool's description is written for the *model*, not for matching. It
- * says what the tool does in the words a schema uses; the user says "agenda", "am I free", "cross
- * it off". Each list below is vocabulary that has actually been observed to mean a group, carried
- * over from the keyword-matching era — those lists were wrong as a *gate* (a miss meant the tool
- * was never offered at all) but they're good evidence as *ranking signal*, where a miss only costs
- * a bit of score.
- *
- * Multi-word entries are matched as phrases, not as bags of words — see [LexicalToolRetriever].
+ * [aliases] exist because descriptions are written for the *model*, in schema words, while users
+ * say "agenda", "am I free", "cross it off". Multi-word entries match as phrases — see
+ * [LexicalToolRetriever].
  */
 object ToolGroups {
 
@@ -29,21 +22,13 @@ object ToolGroups {
     const val MEMORY = "memory"
     const val SEARCH = "search"
 
-    /**
-     * Groups about the user's own life rather than about the world. First-person phrasing is weak
-     * evidence for all of them at once, which is why it's a score nudge and not a selector — see
-     * `PERSONAL_BOOST` in [ToolRelevance].
-     */
+    /** Groups about the user's own life. First-person phrasing nudges these; see [ToolRelevance]. */
     val PERSONAL = setOf(CALENDAR, TASKS, MEMORY)
 
     /**
-     * Offered on every turn regardless of score.
-     *
-     * Whether a lookup is needed depends on what the model already knows, which no amount of
-     * ranking the *question* can determine — "do some research on the a6700" scores against nothing
-     * because the give-away word is the product name. Withholding these produced Ghost insisting it
-     * couldn't browse the web while holding an unused `wikipedia_lookup`, so they stay unconditional
-     * at a combined ~180 tokens.
+     * Offered every turn regardless of score. Whether a lookup is needed depends on what the model
+     * already knows, which ranking the *question* can't determine — "do some research on the a6700"
+     * scores against nothing because the give-away word is a product name. ~180 tokens combined.
      */
     val ALWAYS_OFFERED = setOf(SEARCH)
 
@@ -73,9 +58,8 @@ object ToolGroups {
             "follow", "unfollow", "stop following", "what am i following"
         ),
         DEVICE to listOf(
-            // "phone" is deliberately absent: it's already in call_number's description, and as an
-            // alias it doubled the term's weight enough to rank the device group against "tell me
-            // about the latest pixel phones". The unambiguous device verbs carry this group.
+            // "phone" is absent on purpose: already in call_number's description, and as an alias
+            // it weighted "tell me about the latest pixel phones" into this group.
             "launch", "call", "dial", "text", "sms", "alarm", "timer", "wake me",
             "play", "pause", "resume", "skip", "song", "spotify", "contact",
             "open the", "turn on", "shoot a text", "ring"

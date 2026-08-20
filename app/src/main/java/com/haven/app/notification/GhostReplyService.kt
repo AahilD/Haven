@@ -23,14 +23,11 @@ import javax.inject.Inject
 /**
  * Runs a notification quick-reply turn.
  *
- * This exists because doing the work in [GhostReplyReceiver] ANR'd every single time: a
- * BroadcastReceiver gets roughly 10 seconds (even with `goAsync()`), while a Ghost turn takes
- * 60-110s of pegged CPU on-device. Android logged it as
- * `ANR in com.haven.app / Reason: Broadcast of Intent { cmp=.../GhostReplyReceiver }`.
+ * Doing this in [GhostReplyReceiver] ANR'd every time: a BroadcastReceiver gets ~10 seconds even
+ * with `goAsync()`, and a Ghost turn is 60-110s of pegged CPU.
  *
- * A foreground service is the sanctioned mechanism for user-initiated work that has to run to
- * completion. `dataSync` rather than `shortService` because shortService caps at ~3 minutes and a
- * multi-tool Ghost turn has already been measured at 111s — too close to that ceiling to rely on.
+ * `dataSync` rather than `shortService` — the latter caps at ~3 minutes, and a multi-tool turn has
+ * already measured 111s.
  */
 @AndroidEntryPoint
 class GhostReplyService : Service() {

@@ -23,16 +23,10 @@ import java.util.Locale
 import javax.inject.Inject
 
 /**
- * Deliberately does NOT enumerate individual tools.
- *
- * It used to describe web_search and the memory tools by name, which broke once tools became
- * per-turn (see ToolRelevance): the prompt promised capabilities that weren't in that turn's tool
- * list, and Gemma answered "I do have access to a web search tool... let me search for MKBHD now"
- * while holding zero tools. Every tool already carries its own description, so restating them here
- * was both redundant and a source of hallucinated capability.
- *
- * Keeping it tool-agnostic also keeps it *static*, which matters because this text is the cached
- * prefix for GhostProvider's session reuse — and shorter, since it's prefilled on every miss.
+ * Deliberately does NOT enumerate individual tools. Tools are selected per turn, so naming them
+ * here promised capabilities that weren't in that turn's list. Every tool carries its own
+ * description anyway, and staying tool-agnostic keeps this text *static* — it's the cached prefix
+ * for GhostProvider's session reuse.
  */
 private const val GHOST_BASE_PROMPT =
     "You are Ghost, a helpful assistant inside the Haven app. " +
@@ -40,12 +34,9 @@ private const val GHOST_BASE_PROMPT =
         "knowledge when they aren't. Never claim to be using a tool you haven't been given. " +
         "Write in plain text and markdown only — never LaTeX or math delimiters like $...$ or \\(...\\); " +
         "write 7 × 7 = 49, not $7\\times 7 = 49$. " +
-        // Length is conditional, not blanket. This used to read "Keep answers short — every extra
-        // sentence is noticeably slower to generate on-device", which applied just as hard to
-        // "explain how engines work in depth" as to "what is 7x7" — it discouraged exactly the
-        // answers worth waiting for, while a casual question still came back as a 250-word
-        // structured comparison. The cost argument is real but belongs only on padding, so it is
-        // scoped to padding here.
+        // Length is conditional, not blanket. A blanket "keep answers short" applied just as hard
+        // to "explain how engines work in depth" as to "what is 7x7". The on-device cost argument
+        // is real but belongs only on padding, so it's scoped to padding.
         "Match the length of your answer to what was asked. A simple factual question gets one or " +
         "two sentences — no preamble, no restating the question back, no summary at the end; " +
         "padding nobody asked for is noticeably slow to generate on-device. When the user asks for " +
@@ -58,15 +49,12 @@ private const val GHOST_BASE_PROMPT =
         "bullet per item, with the comparison in the text."
 
 /**
- * Current date/time, injected fresh into every request (not baked into a constant) so the model
- * can actually resolve relative ranges like "next week" or "tomorrow" instead of falling back to
- * whatever fixed-range tool it has (e.g. defaulting to "this month" when asked for "next week").
- * Applies to every provider, not just Ghost — none of them had this before.
+ * Current date/time, injected fresh into every request so the model can resolve "next week" or
+ * "tomorrow" rather than falling back to whatever fixed-range tool it has. Applies to every
+ * provider, not just Ghost.
  *
- * Memories are deliberately NOT dumped into the prompt in full here — only a count, so Ghost knows
- * they exist without every saved fact bloating every single request. Ghost pulls specifics on demand
- * via the search_memories/list_memories tools, the same "small index always loaded, details fetched
- * on demand" shape as this project's own memory system rather than always-everything-in-context.
+ * Memories are NOT dumped in full — only a count, so Ghost knows they exist without every saved
+ * fact bloating every request. Specifics come on demand via search_memories/list_memories.
  */
 fun ghostSystemPrompt(memoryCount: Int = 0): String {
     val fmt = SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault())
@@ -80,13 +68,10 @@ fun ghostSystemPrompt(memoryCount: Int = 0): String {
 /**
  * The next seven days spelled out, e.g. "Sat Aug 15, Sun Aug 16, Wed Aug 19…".
  *
- * Gemma 4 E2B cannot reliably do calendar arithmetic. Asked to add a task for "next Wednesday" on
- * Friday 14 August it produced "Wednesday, August 28" — both the wrong date (the 19th) and the
- * wrong weekday (the 28th is a Friday), then wrote that straight into Google Tasks. Wrong data in a
- * real calendar is worse than a slow answer, and no amount of prompt wording fixes arithmetic.
- *
- * Listing the dates turns the computation into a lookup. Costs ~120 characters, and changes once a
- * day — so unlike a clock time it barely disturbs GhostProvider's cached prefix.
+ * Gemma 4 E2B cannot reliably do calendar arithmetic — asked for "next Wednesday" it produced both
+ * the wrong date and the wrong weekday, then wrote it into Google Tasks. Listing the dates turns
+ * the computation into a lookup. ~120 characters, and changes once a day, so the cached prefix
+ * barely moves.
  */
 private fun upcomingDays(): String {
     val fmt = SimpleDateFormat("EEE MMM d", Locale.getDefault())
@@ -100,15 +85,12 @@ private fun upcomingDays(): String {
 /**
  * Coarse time-of-day label instead of a clock time.
  *
- * The system prompt is the cached prefix for [com.haven.app.llm.providers.GhostProvider]'s session
- * reuse, so anything in it that changes invalidates the cache and forces a full re-prefill. A
- * timestamp to the minute changed 288×/day; a 5-minute bucket still changed 288/5×/day, and was
- * measured on-device costing ~12s instead of ~4s on the first question after each boundary.
+ * The system prompt is GhostProvider's cached prefix, so anything that changes in it forces a full
+ * re-prefill. A minute-level timestamp changed 288×/day; even a 5-minute bucket measured ~12s
+ * instead of ~4s on the first question after each boundary. This changes four times a day.
  *
- * This changes four times a day, so the cache survives for hours. Nothing is really lost: the model
- * uses this for relative reasoning ("tomorrow", "next week", "tonight"), where the date plus a
- * rough part of day is sufficient, and any exact time the user cares about comes from their own
- * message. The prompt tells it to ask rather than invent a precise time it doesn't have.
+ * The model only needs this for relative reasoning; any exact time comes from the user's own
+ * message, and the prompt tells it to ask rather than invent one.
  */
 private fun timeOfDay(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
     in 5..11 -> "morning"
@@ -130,10 +112,9 @@ sealed interface SendResult {
 }
 
 /**
- * Provider selection + agent run + persistence, driven entirely off the DB rather than an
- * in-memory message list — usable from contexts with no live ViewModel (notification quick-reply,
- * bubble activity on cold start), unlike [com.haven.app.ui.chat.ChatViewModel] which keeps its
- * own in-memory StateFlow for snappy UI updates while the chat screen is open.
+ * Provider selection, agent run and persistence, driven off the DB rather than an in-memory message
+ * list — so it works from contexts with no live ViewModel, like the notification quick-reply and
+ * the bubble on cold start.
  */
 class GhostMessageSender @Inject constructor(
     private val agent: HavenAgent,
@@ -147,11 +128,9 @@ class GhostMessageSender @Inject constructor(
     private val memoryDao: GhostMemoryDao
 ) {
     /**
-     * Starts loading the on-device engine, if Ghost is the selected provider.
-     *
-     * Called when a chat surface opens rather than at app start: loading 2.6GB for someone who only
-     * glanced at the dashboard would be wasteful, but by the time a question is typed the load has
-     * usually finished, so the first answer no longer pays for it.
+     * Starts loading the on-device engine, if Ghost is selected. Called when a chat surface opens
+     * rather than at app start, so the 2.6GB load overlaps with typing instead of being wasted on
+     * someone who only glanced at the dashboard.
      */
     suspend fun warmUp() {
         if (prefs.llmProviderFlow.first() == "Ghost") ghostProvider.warmUp()
@@ -161,12 +140,9 @@ class GhostMessageSender @Inject constructor(
         conversationId: Long?,
         userText: String,
         /**
-         * Fires as soon as the turn has a conversation row, before inference starts.
-         *
-         * The caller needs the id early: if the turn is cancelled or fails, [send] either never
-         * returns or returns [SendResult.Failed], and a caller that only learned the id from
-         * [SendResult.Success] would start a *second* conversation on the next message, orphaning
-         * the one holding the question just asked.
+         * Fires as soon as the turn has a conversation row, before inference starts. The caller
+         * needs the id early: on cancel or failure [send] may never return a Success, and a caller
+         * without the id would start a *second* conversation and orphan the first.
          */
         onConversationResolved: ((Long) -> Unit)? = null,
         onPartial: ((String) -> Unit)? = null
@@ -228,11 +204,9 @@ class GhostMessageSender @Inject constructor(
                 assistantReply?.citations.orEmpty()
             )
         } catch (cancellation: CancellationException) {
-            // Rethrown, never folded into a failure. This was `runCatching`, which catches
-            // Throwable — and CancellationException is a Throwable — so stopping a turn came back
-            // as an ordinary error and the chat posted a bubble reading "Sorry, something went
-            // wrong: Job was cancelled". Cancellation is not a failure; it has to keep propagating
-            // so the caller's coroutine actually ends.
+            // Rethrown, never folded into a failure. `runCatching` catches Throwable, so stopping
+            // a turn used to surface as "Sorry, something went wrong: Job was cancelled".
+            // Cancellation must keep propagating so the caller's coroutine actually ends.
             throw cancellation
         } catch (t: Throwable) {
             val detail = if (t is HttpException) {

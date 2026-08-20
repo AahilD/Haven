@@ -11,22 +11,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 
 /**
- * One place for the app's motion, so transitions feel like the same product rather than five
- * separate ones.
+ * One place for the app's motion, so transitions feel like one product.
  *
- * Before this, durations were picked per call site — `tween(300)` in four cards, `tween(350)`/
- * `tween(300)` for overlay enter/exit, and a bare `animateContentSize()` in StocksCard that used
- * Compose's default and visibly animated differently from its neighbours.
+ * Two Material 3 principles explain why these aren't all the same number:
  *
- * Two Material 3 motion principles are worth stating, because they're the reason these aren't all
- * the same number:
- *
- * 1. **Exits are faster than entrances.** Something arriving should decelerate into place so the
- *    eye can follow it; something leaving should get out of the way. Equal durations make dismissal
- *    feel sluggish, which is what the old 350-in/300-out was doing.
- * 2. **Size and position changes want springs, not curves.** A spring settles based on the distance
- *    it actually travels, so a card growing SMALL->MEDIUM and one growing SMALL->LARGE both feel
- *    right. A fixed duration makes the short move feel slow and the long one feel rushed.
+ * 1. **Exits are faster than entrances.** Arrivals decelerate so the eye can follow; departures get
+ *    out of the way. Equal durations make dismissal feel sluggish.
+ * 2. **Size changes want springs, not curves.** A spring settles on the distance actually travelled,
+ *    so SMALL->MEDIUM and SMALL->LARGE both feel right where a fixed duration suits only one.
  */
 object Motion {
 

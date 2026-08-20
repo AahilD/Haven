@@ -260,13 +260,10 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
         // Getting back to the bottom under your own steam re-engages it.
         LaunchedEffect(isAtBottom) { if (isAtBottom) userScrolledAway = false }
 
-        // Follow the answer as it grows, once per frame for as long as it is streaming.
-        //
-        // Keyed on *whether* a stream is running rather than on its text: keying on the text
-        // restarted this effect on every reveal tick, so it spent its life being cancelled before
-        // it could scroll. Scrolling by the overshoot moves only the pixels the content actually
-        // grew — scrollToItem(lastIndex) would pin the message's top to the viewport top, which for
-        // a reply taller than the screen shows its beginning and pushes new text off the bottom.
+        // Follow the answer as it grows, once per frame while streaming. Keyed on *whether* a
+        // stream is running, not on its text — keying on text restarted this effect every reveal
+        // tick, so it was always cancelled before it could scroll. Scrolling by the overshoot moves
+        // only the pixels the content grew; scrollToItem would pin the message top to the viewport.
         val isStreaming = streamingText != null
         LaunchedEffect(isStreaming) {
             if (!isStreaming) return@LaunchedEffect
@@ -655,12 +652,7 @@ fun UserBubble(text: String) {
     }
 }
 
-/**
- * Ghost's name badge, shared by the in-app overlay and the bubble window.
- *
- * The bubble previously had no header at all, so the two surfaces didn't read as the same product.
- * Sharing one composable means they can't drift apart as either changes.
- */
+/** Ghost's name badge, shared by the overlay and the bubble so the two can't drift apart. */
 @Composable
 fun GhostIdentityHeader(subtitle: String, padded: Boolean = true) {
     Row(
@@ -692,10 +684,7 @@ fun GhostIdentityHeader(subtitle: String, padded: Boolean = true) {
 }
 
 /**
- * The sources Ghost actually read, shown as a horizontal strip under the answer.
- *
- * Without this a searched answer is indistinguishable from a recalled one — the user gets prose
- * with no way to check it or read further. The provenance label ("Search"/"Wiki") says *that* a
+ * The sources Ghost actually read, as a strip under the answer. The provenance label says *that* a
  * source was used; this says *which*, and makes it tappable.
  */
 @Composable
@@ -854,11 +843,9 @@ private fun ChatInputBar(
 private const val AT_BOTTOM_SLACK_PX = 24
 
 /**
- * Scrolls so the very end of the content is visible.
- *
- * Not the same as `scrollToItem(lastIndex)`, which aligns that item's *top* with the top of the
- * viewport — for a reply taller than the screen that shows its beginning, not its end. The second
- * pass covers the remainder once the target item has actually been measured.
+ * Scrolls so the very end of the content is visible. Not `scrollToItem(lastIndex)`, which aligns
+ * the item's *top* with the viewport — for a reply taller than the screen that shows its beginning.
+ * The second pass covers the remainder once the item has been measured.
  */
 private suspend fun LazyListState.scrollToBottom(animate: Boolean = true) {
     val lastIndex = layoutInfo.totalItemsCount - 1

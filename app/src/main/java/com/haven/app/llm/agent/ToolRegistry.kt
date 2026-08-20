@@ -39,11 +39,9 @@ class ToolRegistry @Inject constructor(
     }
 
     /**
-     * Web search is only advertised when it's actually usable. Prompt wording alone didn't stop
-     * Gemma reaching for it on things it plainly knows — "what is the capital of Canada" burned
-     * 142s on a doomed search round-trip before falling back to "Ottawa", versus 26s for a direct
-     * answer. A tool the model can't see is a tool it can't misuse, and there's no value in
-     * offering one whose credentials are missing anyway.
+     * Web search is only advertised when it's actually usable. Prompt wording didn't stop Gemma
+     * reaching for it on things it knows — "the capital of Canada" burned 142s on a doomed search
+     * versus 26s answering directly. A tool the model can't see is one it can't misuse.
      */
     private val webSearchConfigured: Boolean
         get() = !keystore.get(Keys.BRAVE_SEARCH_API_KEY).isNullOrBlank()

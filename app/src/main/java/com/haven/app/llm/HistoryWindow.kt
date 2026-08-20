@@ -3,26 +3,18 @@ package com.haven.app.llm
 /**
  * Bounds how much of a conversation is replayed to the model.
  *
- * Measured on-device, this is the single largest cost in a turn. A reused KV cache prefills in
- * ~1.3s; a rebuild replaying ~20 messages costs **~29s**. Prefill is charged per token, so the
- * budget below is in characters rather than messages: a conversation containing one long answer
- * (a detailed explanation runs ~3,000 characters on its own) costs far more to replay than a
- * message count suggests. An earlier version capped at 24 messages regardless of size and let
- * exactly that happen.
+ * The budget is in characters, not messages: prefill is charged per token, and one long answer runs
+ * ~3,000 characters on its own, so a message count says little about cost.
  *
- * Trimming moves in [CHUNK]-sized steps, and that matters as much as the budget. Every change to
- * the replayed prefix invalidates GhostProvider's cached session, so a window that slid by one
- * message per turn would force a ~29s rebuild *every turn* — worse than not trimming at all.
- * Dropping a block holds the prefix steady for several turns between trims.
+ * Trimming moves in [CHUNK]-sized steps because every change to the replayed prefix invalidates
+ * GhostProvider's cached session — a window sliding by one message per turn would force a ~29s
+ * rebuild every turn, worse than not trimming at all.
  */
 object HistoryWindow {
 
     /**
-     * Roughly 4 characters per token, so ~1,500 tokens of conversation.
-     *
-     * Chosen against the measurement above: replaying ~20 mixed messages cost ~29s, so this keeps a
-     * rebuild to a few seconds while still carrying several turns of context. Long-term facts don't
-     * depend on this — they live in Ghost's memory store and are fetched on demand.
+     * Roughly 4 characters per token, so ~1,500 tokens. Keeps a rebuild to a few seconds while
+     * carrying several turns. Long-term facts live in Ghost's memory store, not here.
      */
     const val MAX_CHARS = 6_000
 

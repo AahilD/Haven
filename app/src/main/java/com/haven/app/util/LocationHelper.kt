@@ -38,15 +38,10 @@ class LocationHelper @Inject constructor(
     /**
      * The device's current position, or null if it can't be determined.
      *
-     * Previously this returned a non-null pair and threw when the location was unavailable — but
-     * with location permission denied it did neither: the request simply never completed, the
-     * enclosing flow never emitted, and the weather card sat on its loading spinner indefinitely.
-     * Observed on-device with `ACCESS_FINE_LOCATION: granted=false`.
-     *
-     * Three things stop that now: the permission is checked up front so the common case fails
-     * instantly instead of waiting, the request is bounded by [LOCATION_TIMEOUT_MS], and failure is
-     * expressed as null rather than an exception — so a caller has to decide what to show, which is
-     * exactly the decision that was missing.
+     * With permission denied the request simply never completed, so the weather card span forever.
+     * Three things prevent that: the permission is checked up front, the request is bounded by
+     * [LOCATION_TIMEOUT_MS], and failure is null rather than an exception — so the caller has to
+     * decide what to show.
      */
     @SuppressLint("MissingPermission")
     suspend fun getCurrentLocation(): Pair<Double, Double>? {

@@ -45,10 +45,9 @@ private const val REQ_CONTENT = 3
 private const val TAG = "GhostNotification"
 
 /**
- * Builds/updates the single notification that serves as both the persistent quick-access
- * notification (with a RemoteInput quick-reply action) and, when the user has enabled bubbles
- * for Haven, the floating chat bubble — Android surfaces the same MessagingStyle notification
- * as either depending on that per-app setting, no separate code path needed.
+ * The single MessagingStyle notification that serves as both the quick-reply notification and the
+ * floating bubble. Android surfaces it as either depending on the per-app bubble setting, so no
+ * separate code path is needed.
  */
 @Singleton
 class GhostNotificationController @Inject constructor(
@@ -77,11 +76,9 @@ class GhostNotificationController @Inject constructor(
     private val userPerson = Person.Builder().setName("You").build()
 
     /**
-     * @param forceNewPost cancels the existing notification before re-posting. Android treats a
-     * re-post under the same id as an *update*, and an update to a bubble the user dismissed is
-     * deliberately not re-floated — dismissal is a strong signal the platform protects. Cancelling
-     * first makes it a genuinely new notification, which is eligible to bubble again. Only used
-     * when the user has clearly asked for it back (i.e. reopened the app), never on routine updates.
+     * @param forceNewPost cancels before re-posting. A re-post under the same id is an *update*,
+     * and Android will not re-float a bubble the user dismissed; cancelling first makes it a new
+     * notification, eligible to bubble again. Only for when the user clearly asked for it back.
      */
     fun show(
         recentMessages: List<MessageEntity> = emptyList(),
@@ -206,13 +203,9 @@ class GhostNotificationController @Inject constructor(
     private enum class BubbleState { BUBBLED, POSTED_NOT_BUBBLED, ABSENT }
 
     /**
-     * Distinguishes "bubble is on screen" from "notification exists".
-     *
-     * These are not the same thing, which is what broke the previous attempt: dismissing a bubble
-     * does *not* cancel the notification — with setSuppressNotification(true) it stays active and
-     * merely stops being bubbled. Checking only for existence therefore saw a live notification,
-     * skipped the re-post, and left the user with no bubble at all. FLAG_BUBBLE is the bit that
-     * actually says whether it's floating.
+     * Distinguishes "bubble is on screen" from "notification exists" — not the same thing.
+     * Dismissing a bubble does not cancel the notification; with setSuppressNotification(true) it
+     * stays active and merely stops bubbling. FLAG_BUBBLE is the bit that says it's floating.
      */
     private fun bubbleState(): BubbleState {
         val active = context.getSystemService(NotificationManager::class.java)

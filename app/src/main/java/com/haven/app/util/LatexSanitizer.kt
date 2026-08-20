@@ -1,17 +1,12 @@
 package com.haven.app.util
 
 /**
- * Converts the LaTeX that models habitually emit into plain Unicode, because Haven's markdown
- * renderer has no math support and renders it literally — a plain "what is 7x7" came back as
- * `$7\times 7 = 49$` on screen.
+ * Converts the LaTeX models habitually emit into plain Unicode. The markdown renderer has no math
+ * support, so "what is 7x7" came back on screen as `$7\times 7 = 49$`.
  *
- * A prompt instruction alone isn't enough here: Gemma 4 E2B has already demonstrated (see the
- * search_web saga) that it will ignore soft "don't do X" instructions, so this cleans up at the
- * render layer where the outcome is deterministic. The system prompt asks for plain text too, but
- * this is the part that actually guarantees it.
- *
- * Intentionally narrow — it handles the arithmetic/symbol cases that show up in chat, not general
- * LaTeX. Anything unrecognised keeps its original text rather than being mangled.
+ * Done here rather than in the prompt because Gemma 4 E2B ignores soft "don't do X" instructions;
+ * the render layer is deterministic. Intentionally narrow — arithmetic and symbols, not general
+ * LaTeX. Anything unrecognised keeps its original text.
  */
 object LatexSanitizer {
 

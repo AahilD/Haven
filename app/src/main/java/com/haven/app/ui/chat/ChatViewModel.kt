@@ -106,12 +106,8 @@ class ChatViewModel @Inject constructor(
     }
 
     /**
-     * Opens whatever conversation is currently active — the same one the in-app chat shows.
-     *
-     * The bubble used to keep its own separate thread, which meant asking Ghost something in the
-     * app and following up from the bubble started from nothing, twice over. For an assistant
-     * that's meant to be continuously available, the surface you happen to reach it through
-     * shouldn't fork the conversation.
+     * Opens whatever conversation is currently active — the same one the in-app chat shows. The
+     * surface you reach Ghost through shouldn't fork the conversation.
      */
     fun openQuickAccessConversation() {
         viewModelScope.launch {
@@ -154,12 +150,9 @@ class ChatViewModel @Inject constructor(
     }
 
     /**
-     * Abandons the in-flight turn.
-     *
-     * Only the half-written reply is discarded — the question survives, since it is written to the
-     * database before inference starts. Keeping the partial would mean showing text that was never
-     * persisted, which vanishes on the next reload; dropping it deliberately beats losing it
-     * confusingly.
+     * Abandons the in-flight turn. Only the half-written reply is discarded; the question was
+     * written to the DB before inference started. Keeping the partial would show text that
+     * silently vanishes on the next reload.
      */
     fun cancelTurn() {
         turnJob?.cancel()
@@ -173,13 +166,9 @@ class ChatViewModel @Inject constructor(
         val conversationIdBefore = _activeConversationId.value
 
         turnJob = viewModelScope.launch {
-            // Display is decoupled from arrival.
-            //
-            // Text used to be pushed to the UI straight from the provider callback on a 200ms
-            // throttle, so it appeared in lumpy bursts of several words at whatever uneven rate the
-            // model happened to decode at. Instead, arrival just fills a buffer, and a steady loop
-            // reveals it a character at a time — so the writing looks even regardless of how
-            // unevenly the tokens actually landed.
+            // Display is decoupled from arrival: pushing text straight from the provider callback
+            // made it land in lumpy bursts at whatever uneven rate the model decoded at. Arrival
+            // fills a buffer and a steady loop reveals it a character at a time.
             val arrived = MutableStateFlow("")
             var arrivalFinished = false
             val revealJob = launch {
