@@ -1,6 +1,7 @@
 package com.haven.app.llm.providers
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
@@ -16,11 +17,17 @@ import com.haven.app.llm.ChatMessage
 import com.haven.app.llm.ghostSystemPrompt
 import com.haven.app.llm.LLMProvider
 import com.haven.app.llm.LLMResponse
+import com.haven.app.llm.ReplyCleanup
 import com.haven.app.llm.Tool
 import com.haven.app.llm.ToolCall
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -83,9 +90,12 @@ class GhostProvider @Inject constructor(
     private class CachedSession(
         val conversation: Conversation,
         val systemPrompt: String,
-        val toolsSignature: String,
+        /** The exact tools this session was built with — see the union in [chat]. */
+        val tools: List<Tool>,
         var sentHistory: List<ChatMessage>
     ) {
+        val toolsSignature: String = tools.joinToString(",") { it.name }
+
         fun canContinue(
             currentSystemPrompt: String,
             currentToolsSignature: String,
@@ -128,28 +138,64 @@ class GhostProvider @Inject constructor(
             val lastNativeMessage = lastTurn.toSeedMessage()
                 ?: error("Ghost: last message (role=${lastTurn.role}) has nothing to send")
 
-            val toolsSignature = tools.joinToString(",") { it.name }
-            val reusable = session?.takeIf { it.canContinue(systemPrompt, toolsSignature, priorTurns) }
-
-            val response = if (reusable != null) {
-                // Cache hit: the engine still holds the KV cache for this exact prefix, so only the
-                // new message needs prefilling instead of the whole system prompt + tools + history.
-                Log.i(TAG, "session REUSED (prefix ${priorTurns.size} msgs, ${tools.size} tools)")
-                reusable.conversation.send(lastNativeMessage, onPartial)
+            // The tool set is part of the cached prefix, so *changing* it re-prefills the system
+            // prompt, every schema and the whole conversation. Keyword selection varies per message,
+            // which meant a calendar question followed by a general one paid a full rebuild — the
+            // gating that was added to cut prefill was quietly causing it.
+            //
+            // So the set only ever grows within a session: if this turn's tools already fit inside
+            // what the session holds, send the session's set verbatim and keep the cache. Otherwise
+            // rebuild once with the union, after which that wider set keeps matching. Widening is
+            // safe in a way narrowing wouldn't be — offering a tool the model doesn't need costs
+            // nothing but tokens, while withdrawing one it used earlier changes what it can do
+            // mid-conversation.
+            val requested = tools
+            val cached = session
+            val effectiveTools = if (cached != null && cached.tools.map { it.name }.containsAll(requested.map { it.name })) {
+                cached.tools
+            } else if (cached != null) {
+                (cached.tools + requested).distinctBy { it.name }
             } else {
-                Log.i(TAG, "session REBUILT (prefix ${priorTurns.size} msgs, ${tools.size} tools) — " +
-                    "reason=${if (session == null) "no session" else "prefix/tools/prompt changed"}")
-                session?.close()
-                val conversation = engine.createConversation(
-                    ConversationConfig(
-                        systemInstruction = Contents.of(systemPrompt),
-                        initialMessages = priorTurns.mapNotNull { it.toSeedMessage() },
-                        tools = tools.map { tool(it.toOpenApiTool()) },
-                        automaticToolCalling = false
+                requested
+            }
+
+            val toolsSignature = effectiveTools.joinToString(",") { it.name }
+            val reusable = session
+                // Native liveness is checked before prefix equality: a Conversation whose native
+                // handle is gone still compares equal on the Kotlin side, and using one is a
+                // straight segfault rather than a cache miss.
+                ?.takeIf { it.conversation.isAlive }
+                ?.takeIf { it.canContinue(systemPrompt, toolsSignature, priorTurns) }
+
+            val response = try {
+                if (reusable != null) {
+                    // Cache hit: the engine still holds the KV cache for this prefix, so only the
+                    // new message is prefilled, not the whole prompt + tools + history.
+                    Log.i(TAG, "session REUSED (prefix ${priorTurns.size} msgs, ${effectiveTools.size} tools)")
+                    reusable.conversation.send(lastNativeMessage, onPartial)
+                } else {
+                    Log.i(TAG, "session REBUILT (prefix ${priorTurns.size} msgs, ${effectiveTools.size} tools) — " +
+                        "reason=${if (session == null) "no session" else "prefix/tools/prompt changed"}")
+                    session?.close()
+                    val conversation = engine.createConversation(
+                        ConversationConfig(
+                            systemInstruction = Contents.of(systemPrompt),
+                            initialMessages = priorTurns.mapNotNull { it.toSeedMessage() },
+                            tools = effectiveTools.map { tool(it.toOpenApiTool()) },
+                            automaticToolCalling = false
+                        )
                     )
-                )
-                session = CachedSession(conversation, systemPrompt, toolsSignature, history)
-                conversation.send(lastNativeMessage, onPartial)
+                    session = CachedSession(conversation, systemPrompt, effectiveTools, history)
+                    conversation.send(lastNativeMessage, onPartial)
+                }
+            } catch (cancellation: CancellationException) {
+                // A stopped turn leaves the KV cache holding half an assistant reply that no longer
+                // matches sentHistory. Reusing it would continue from that stump; keeping it around
+                // to close later is what crashed the app. Closing here is safe because [send] has
+                // already waited for the native runtime to come to a stop.
+                session?.close()
+                session = null
+                throw cancellation
             }
 
             val llmResponse = if (response.toolCalls.isNotEmpty()) {
@@ -177,6 +223,28 @@ class GhostProvider @Inject constructor(
             )
 
             llmResponse
+        }
+    }
+
+    /**
+     * Loads the engine ahead of the first question, if it isn't loaded already.
+     *
+     * Engine init reads ~2.6GB off disk and is the largest single component of a cold first answer —
+     * it is charged entirely to whatever the user happens to ask first. Called when the chat opens,
+     * it overlaps with the seconds they spend typing, so by the time they hit send it is usually
+     * already done. Idempotent, and silent if there is no model downloaded yet.
+     */
+    suspend fun warmUp() = withContext(Dispatchers.IO) {
+        // Dispatchers.IO explicitly. chat() already hops off the main thread, but warmUp is called
+        // from a ViewModel's default (main) scope, so without this the 2.6GB load blocked the UI
+        // thread — measured at 141 dropped frames on opening the chat, i.e. the warm-up meant to
+        // remove a wait created a visible freeze instead.
+        inferenceLock.withLock {
+            if (engine != null) return@withLock
+            val startedAt = SystemClock.elapsedRealtime()
+            runCatching { ensureEngine() }
+                .onSuccess { Log.i(TAG, "warm-up: engine ready in ${SystemClock.elapsedRealtime() - startedAt}ms") }
+                .onFailure { Log.w(TAG, "warm-up skipped: ${it.message}") }
         }
     }
 
@@ -216,16 +284,58 @@ class GhostProvider @Inject constructor(
 
         val buffer = StringBuilder()
         var toolCalls: List<com.google.ai.edge.litertlm.ToolCall> = emptyList()
-        sendMessageAsync(message).collect { chunk ->
-            val fragment = chunk.rawText()
-            if (fragment.isNotEmpty()) {
-                buffer.append(fragment)
-                // Strip on the accumulated text so a leading "Ghost:" never flashes on screen.
-                onPartial(buffer.toString().stripSelfPrefix())
+
+        // Split prefill from decode in the logs. Total time alone can't tell "the prompt was huge"
+        // apart from "the answer was long", and those have opposite fixes: the first is the cached
+        // prefix, the second is how much the model was asked to write.
+        val startedAt = SystemClock.elapsedRealtime()
+        var firstTokenAt = 0L
+
+        // Captured before entering NonCancellable, where it would resolve to the uncancellable job.
+        val callerJob = currentCoroutineContext()[Job]
+
+        // Collected uncancellably, on purpose.
+        //
+        // Abandoning the Flow on cancellation does not stop the native decode — it runs on its own
+        // thread inside liblitertlm_jni. Unwinding here released the inference mutex while that
+        // thread was still writing into the Conversation, so the next turn's session.close(), or a
+        // releaseEngine() from onTrimMemory, freed the state underneath it. That is the
+        // "null pointer dereference" SIGSEGV in liblitertlm_jni.so: two crashes on-device, both
+        // seconds after a turn was stopped, one of them taking the question with it.
+        //
+        // So instead of walking away: ask the runtime to stop via cancelProcess(), then stay until
+        // the Flow actually completes. The wait is short (cancelProcess ends generation promptly)
+        // and it guarantees no native work outlives the lock.
+        withContext(NonCancellable) {
+            val cancelHandle = callerJob?.invokeOnCompletion { cause ->
+                if (cause != null) runCatching { cancelProcess() }
             }
-            // Tool calls arrive whole rather than in fragments; keep the latest non-empty set.
-            if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls
+            try {
+                sendMessageAsync(message).collect { chunk ->
+                    val fragment = chunk.rawText()
+                    if (fragment.isNotEmpty()) {
+                        if (firstTokenAt == 0L) firstTokenAt = SystemClock.elapsedRealtime()
+                        buffer.append(fragment)
+                        // Strip on the accumulated text so a leading "Ghost:" never flashes on screen.
+                        onPartial(buffer.toString().stripSelfPrefix())
+                    }
+                    // Tool calls arrive whole rather than in fragments; keep the latest non-empty set.
+                    if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls
+                }
+            } finally {
+                cancelHandle?.dispose()
+            }
         }
+
+        val finishedAt = SystemClock.elapsedRealtime()
+        val prefillMs = if (firstTokenAt == 0L) finishedAt - startedAt else firstTokenAt - startedAt
+        val decodeMs = if (firstTokenAt == 0L) 0L else finishedAt - firstTokenAt
+        Log.i(TAG, "turn: prefill=${prefillMs}ms decode=${decodeMs}ms chars=${buffer.length}")
+
+        // NonCancellable swallowed the cancellation so the runtime could be shut down cleanly; the
+        // caller still needs a stopped turn to read as stopped rather than as a short answer.
+        callerJob?.ensureActive()
+
         return TurnResult(buffer.toString().stripSelfPrefix().ifBlank { null }, toolCalls)
     }
 
@@ -256,8 +366,7 @@ class GhostProvider @Inject constructor(
      * so the prefix is pure noise — and stripping it here keeps it out of the DB too, rather than
      * hiding it at render time and leaving it in the stored history the model later reads back.
      */
-    private fun String.stripSelfPrefix(): String =
-        replace(Regex("^\\s*Ghost\\s*[:\\-—]\\s*", RegexOption.IGNORE_CASE), "")
+    private fun String.stripSelfPrefix(): String = ReplyCleanup.stripSelfIntroduction(this)
 
     private fun ensureEngine(): Engine {
         engine?.let { return it }

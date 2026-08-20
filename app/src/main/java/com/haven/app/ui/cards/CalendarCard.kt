@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,7 +68,7 @@ fun CalendarCard(
 
     // Events for whichever month is currently displayed in the LARGE (month grid) view —
     // offset 0 reuses the already-loaded current-month data, other offsets are fetched on demand.
-    var monthOffset by remember { mutableStateOf(0) }
+    var monthOffset by remember { mutableIntStateOf(0) }
     var navigatedMonthEvents by remember { mutableStateOf(currentMonthEvents) }
     var isFetchingMonth by remember { mutableStateOf(false) }
     var monthFetchError by remember { mutableStateOf<String?>(null) }

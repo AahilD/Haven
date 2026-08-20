@@ -12,6 +12,7 @@ import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.haven.app.llm.Tool
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONObject
@@ -119,7 +120,7 @@ class DeviceTools @Inject constructor(
                 "call_number" -> {
                     when (val resolved = resolveNumber(args)) {
                         is Resolved.Number -> {
-                            launch(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${resolved.number}")))
+                            launch(Intent(Intent.ACTION_DIAL, "tel:${resolved.number}".toUri()))
                             ok()
                         }
                         is Resolved.Error -> resolved.toJson()
@@ -130,7 +131,7 @@ class DeviceTools @Inject constructor(
                     if (message.isBlank()) return JSONObject().put("error", "message is required").toString()
                     when (val resolved = resolveNumber(args)) {
                         is Resolved.Number -> {
-                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${resolved.number}"))
+                            val intent = Intent(Intent.ACTION_SENDTO, "smsto:${resolved.number}".toUri())
                                 .putExtra("sms_body", message)
                             launch(intent)
                             ok()

@@ -2,6 +2,7 @@ package com.haven.app.ui.news
 
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebSettings
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -17,7 +18,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -67,7 +70,7 @@ fun ArticleWebViewOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
                 Row(
                     modifier = Modifier
@@ -103,7 +106,16 @@ fun ArticleWebViewOverlay(
                         modifier = Modifier.fillMaxSize(),
                         factory = { context ->
                             WebView(context).apply {
+                                // JavaScript stays on — most news sites render nothing without it —
+                                // so everything around it is locked down instead: no reading local
+                                // files or content providers, no silently-downgraded HTTP subresources
+                                // on an HTTPS page, and Safe Browsing left on.
                                 settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                settings.safeBrowsingEnabled = true
                                 webViewClient = object : WebViewClient() {
                                     // Only allow navigation within http/https — blocks scheme
                                     // hijacking (intent://, file://, javascript:, etc.) from

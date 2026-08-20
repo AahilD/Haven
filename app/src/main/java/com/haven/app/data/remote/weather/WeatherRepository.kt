@@ -24,7 +24,19 @@ class WeatherRepository @Inject constructor(
             val response = if (manual) {
                 api.getCurrentWeatherByCity(city.trim(), units)
             } else {
-                api.getCurrentWeather(coords!!.first, coords.second, units)
+                // `coords!!` used to stand here, which turned the commonest weather failure into
+                // the text of a NullPointerException on the card. The two reasons a fix goes
+                // missing need different instructions, so they get different messages.
+                val (lat, lon) = coords ?: error(
+                    if (location.hasPermission()) {
+                        "Couldn't get a location fix. Check location services are on, or set a " +
+                            "city under Settings → Weather."
+                    } else {
+                        "Location permission is off. Grant it, or set a city under " +
+                            "Settings → Weather."
+                    }
+                )
+                api.getCurrentWeather(lat, lon, units)
             }
 
             // Forecast is best-effort: a failure here shouldn't blank out current conditions, which
@@ -33,9 +45,9 @@ class WeatherRepository @Inject constructor(
                 val raw = if (manual) {
                     api.getForecastByCity(city.trim(), units)
                 } else {
-                    api.getForecast(coords!!.first, coords.second, units)
+                    coords?.let { (lat, lon) -> api.getForecast(lat, lon, units) }
                 }
-                raw.toDailyForecast()
+                raw?.toDailyForecast().orEmpty()
             }.getOrDefault(emptyList())
 
             emit(Result.success(response.toWeather(units).copy(forecast = forecast)))

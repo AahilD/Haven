@@ -80,7 +80,11 @@ object ToolRelevance {
      * @return the subset worth sending, or an empty list when nothing looks relevant — the fast
      * path that makes general-knowledge questions answer in seconds instead of tens of seconds.
      */
-    fun select(message: String, available: List<Tool>): List<Tool> {
+    fun select(message: String, available: List<Tool>, forcedToolNames: Set<String>? = null): List<Tool> {
+        // A /command names the tools outright, so no guessing is needed — and an empty set is a
+        // deliberate "no tools", not a missing value. See SlashCommand.
+        if (forcedToolNames != null) return available.filter { it.name in forcedToolNames }
+
         val words = message.lowercase()
         val tokens = words.split(Regex("[^a-z']+")).filter { it.isNotBlank() }.toSet()
 
@@ -97,9 +101,10 @@ object ToolRelevance {
         if (matches(newsWords)) groups += NEWS
         if (matches(deviceWords)) groups += DEVICE
         if (matches(memoryWords) || isPersonal) groups += MEMORY
-        if (matches(searchWords)) groups += SEARCH
 
-        if (groups.isEmpty()) return emptyList()
+        // SEARCH is always offered — never keyword-gated. See the note on searchWords.
+        groups += SEARCH
+
         return available.filter { groupOf(it.name) in groups }
     }
 

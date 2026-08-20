@@ -3,6 +3,7 @@ package com.haven.app.llm.tools
 import android.util.Log
 import com.haven.app.data.remote.wiki.WikipediaApi
 import com.haven.app.llm.Tool
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 import javax.inject.Inject
@@ -40,10 +41,17 @@ class WikiTools @Inject constructor(
         "wikipedia_lookup" -> {
             val args = JSONObject(argumentsJson)
             try {
-                val response = api.search(args.getString("topic"))
+                // Ask for more than needed so filtering disambiguation pages can't leave us short.
+                val response = api.search(args.getString("topic"), limit = 5)
                 val articles = JSONArray()
                 response.query?.pages?.values.orEmpty()
                     .filter { !it.extract.isNullOrBlank() }
+                    // Disambiguation pages are navigation stubs — a list of links with no content
+                    // to answer from, and they rank highly for exactly the short, ambiguous topics
+                    // the model tends to look up.
+                    .filterNot { it.title?.contains("(disambiguation)", ignoreCase = true) == true }
+                    // Restore Wikipedia's own relevance ranking (see Page.index).
+                    .sortedBy { it.index ?: Int.MAX_VALUE }
                     .take(3)
                     .forEach { page ->
                         articles.put(
@@ -62,6 +70,8 @@ class WikiTools @Inject constructor(
                 } else {
                     JSONObject().put("articles", articles).toString()
                 }
+            } catch (cancellation: CancellationException) {
+                throw cancellation   // a stopped turn is not a lookup failure
             } catch (e: Exception) {
                 Log.e("WikiTools", "wikipedia_lookup failed", e)
                 JSONObject().put(

@@ -7,12 +7,14 @@ import com.haven.app.data.local.db.entity.ConversationEntity
 import com.haven.app.data.local.db.entity.MessageEntity
 import com.haven.app.data.local.prefs.HavenPreferences
 import com.haven.app.llm.agent.HavenAgent
+import com.haven.app.llm.agent.SlashCommand
 import com.haven.app.llm.providers.ClaudeProvider
 import com.haven.app.llm.providers.GeminiProvider
 import com.haven.app.llm.providers.GhostProvider
 import com.haven.app.util.KeystoreHelper
 import com.haven.app.util.Keys
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
 import retrofit2.HttpException
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -38,9 +40,22 @@ private const val GHOST_BASE_PROMPT =
         "knowledge when they aren't. Never claim to be using a tool you haven't been given. " +
         "Write in plain text and markdown only — never LaTeX or math delimiters like $...$ or \\(...\\); " +
         "write 7 × 7 = 49, not $7\\times 7 = 49$. " +
-        "Keep answers short — every extra sentence is noticeably slower to generate on-device. " +
-        "When a reply covers several items, steps, or comparisons, use a markdown list or table " +
-        "instead of a paragraph; a wall of prose is harder to scan than a few bullets."
+        // Length is conditional, not blanket. This used to read "Keep answers short — every extra
+        // sentence is noticeably slower to generate on-device", which applied just as hard to
+        // "explain how engines work in depth" as to "what is 7x7" — it discouraged exactly the
+        // answers worth waiting for, while a casual question still came back as a 250-word
+        // structured comparison. The cost argument is real but belongs only on padding, so it is
+        // scoped to padding here.
+        "Match the length of your answer to what was asked. A simple factual question gets one or " +
+        "two sentences — no preamble, no restating the question back, no summary at the end; " +
+        "padding nobody asked for is noticeably slow to generate on-device. When the user asks for " +
+        "detail, or asks how or why something works, answer thoroughly — depth that was asked for " +
+        "is worth the wait. " +
+        "When a reply covers several items, steps, or comparisons, use a markdown bullet list " +
+        "instead of a paragraph; a wall of prose is harder to scan. " +
+        "Do not use markdown tables. This runs on a phone-width screen, and even a three-column " +
+        "table gets truncated to unreadable fragments. Compare things as bullets instead — one " +
+        "bullet per item, with the comparison in the text."
 
 /**
  * Current date/time, injected fresh into every request (not baked into a constant) so the model
@@ -131,9 +146,29 @@ class GhostMessageSender @Inject constructor(
     private val messageDao: MessageDao,
     private val memoryDao: GhostMemoryDao
 ) {
+    /**
+     * Starts loading the on-device engine, if Ghost is the selected provider.
+     *
+     * Called when a chat surface opens rather than at app start: loading 2.6GB for someone who only
+     * glanced at the dashboard would be wasteful, but by the time a question is typed the load has
+     * usually finished, so the first answer no longer pays for it.
+     */
+    suspend fun warmUp() {
+        if (prefs.llmProviderFlow.first() == "Ghost") ghostProvider.warmUp()
+    }
+
     suspend fun send(
         conversationId: Long?,
         userText: String,
+        /**
+         * Fires as soon as the turn has a conversation row, before inference starts.
+         *
+         * The caller needs the id early: if the turn is cancelled or fails, [send] either never
+         * returns or returns [SendResult.Failed], and a caller that only learned the id from
+         * [SendResult.Success] would start a *second* conversation on the next message, orphaning
+         * the one holding the question just asked.
+         */
+        onConversationResolved: ((Long) -> Unit)? = null,
         onPartial: ((String) -> Unit)? = null
     ): SendResult {
         val providerName = prefs.llmProviderFlow.first()
@@ -151,38 +186,64 @@ class GhostMessageSender @Inject constructor(
             }
         }
 
-        val history = conversationId?.let { messageDao.getForConversation(it).first() }.orEmpty()
+        // Written before inference rather than as part of one end-of-turn commit. Persisting the
+        // whole turn at the end meant stopping generation — or any failure — discarded the question
+        // along with the answer: the bubble stayed on screen until the next reload, then silently
+        // vanished. What you sent is now saved the moment you send it, whatever becomes of the reply.
+        val resolvedId = beginTurn(conversationId, userText)
+        onConversationResolved?.invoke(resolvedId)
+
+        // Parsed from the raw text, but stripped before the model reads it: the stored message
+        // keeps the "/wiki" the user typed so the transcript matches what they did, while the model
+        // gets a clean question instead of a token it has to interpret.
+        val command = SlashCommand.parse(userText)
+
         val memoryCount = memoryDao.count()
+        // Read back rather than appending userText by hand — the row above is already the last
+        // message, and appending it again would send the model the same question twice.
         val fullHistory = listOf(ChatMessage(role = "system", content = ghostSystemPrompt(memoryCount))) +
-            history.map { ChatMessage(role = it.role, content = it.content, providerName = it.providerName) } +
-            ChatMessage(role = "user", content = userText)
+            HistoryWindow.trim(messageDao.getForConversation(resolvedId).first()) { it.content.length }
+                .map {
+                    val content = if (it.role == "user") SlashCommand.parse(it.content).message else it.content
+                    ChatMessage(role = it.role, content = content, providerName = it.providerName)
+                }
 
         val startTime = System.currentTimeMillis()
-        return runCatching { agent.run(provider, fullHistory, onPartial = onPartial) }
-            .fold(
-                onSuccess = { result ->
-                    val durationMs = System.currentTimeMillis() - startTime
-                    val assistantReply = result.lastOrNull { it.role == "assistant" }?.copy(durationMs = durationMs)
-                    val resolvedId = persistTurn(conversationId, userText, assistantReply)
-                    SendResult.Success(
-                        resolvedId,
-                        assistantReply?.content.orEmpty(),
-                        assistantReply?.providerName,
-                        durationMs,
-                        assistantReply?.source,
-                        assistantReply?.citations.orEmpty()
-                    )
-                },
-                onFailure = {
-                    val detail = if (it is HttpException) {
-                        it.response()?.errorBody()?.string() ?: it.message()
-                    } else it.message
-                    SendResult.Failed("Sorry, something went wrong: $detail")
-                }
+        return try {
+            val result = agent.run(
+                provider,
+                fullHistory,
+                onPartial = onPartial,
+                forcedToolNames = command.toolNames
             )
+            val durationMs = System.currentTimeMillis() - startTime
+            val assistantReply = result.lastOrNull { it.role == "assistant" }?.copy(durationMs = durationMs)
+            persistAssistant(resolvedId, assistantReply)
+            SendResult.Success(
+                resolvedId,
+                assistantReply?.content.orEmpty(),
+                assistantReply?.providerName,
+                durationMs,
+                assistantReply?.source,
+                assistantReply?.citations.orEmpty()
+            )
+        } catch (cancellation: CancellationException) {
+            // Rethrown, never folded into a failure. This was `runCatching`, which catches
+            // Throwable — and CancellationException is a Throwable — so stopping a turn came back
+            // as an ordinary error and the chat posted a bubble reading "Sorry, something went
+            // wrong: Job was cancelled". Cancellation is not a failure; it has to keep propagating
+            // so the caller's coroutine actually ends.
+            throw cancellation
+        } catch (t: Throwable) {
+            val detail = if (t is HttpException) {
+                t.response()?.errorBody()?.string() ?: t.message()
+            } else t.message
+            SendResult.Failed("Sorry, something went wrong: $detail")
+        }
     }
 
-    private suspend fun persistTurn(conversationId: Long?, userText: String, assistantMessage: ChatMessage?): Long {
+    /** Creates or touches the conversation and records the user's message. */
+    private suspend fun beginTurn(conversationId: Long?, userText: String): Long {
         val now = System.currentTimeMillis()
         val resolvedId = if (conversationId == null) {
             conversationDao.insert(ConversationEntity(title = userText.take(50), createdAt = now, updatedAt = now))
@@ -190,8 +251,12 @@ class GhostMessageSender @Inject constructor(
             conversationDao.touch(conversationId, now)
             conversationId
         }
-
         messageDao.insert(MessageEntity(conversationId = resolvedId, role = "user", content = userText, providerName = null, timestamp = now))
+        return resolvedId
+    }
+
+    private suspend fun persistAssistant(resolvedId: Long, assistantMessage: ChatMessage?) {
+        val now = System.currentTimeMillis()
         if (assistantMessage != null && assistantMessage.content.isNotBlank()) {
             messageDao.insert(
                 MessageEntity(
@@ -206,6 +271,6 @@ class GhostMessageSender @Inject constructor(
                 )
             )
         }
-        return resolvedId
     }
+
 }

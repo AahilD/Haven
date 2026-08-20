@@ -1,7 +1,15 @@
 package com.haven.app.data.model
 
+import androidx.compose.runtime.Immutable
 import java.util.Date
 
+/**
+ * Marked immutable because [forecast] is a `List`, which the Compose compiler must assume could be
+ * a mutable implementation. Every Weather here is built once by WeatherRepository from a network
+ * response and never touched again, so promising immutability is accurate — and it lets composables
+ * taking a Weather compare by value instead of by identity.
+ */
+@Immutable
 data class Weather(
     val temperature: Double,
     val feelsLike: Double,

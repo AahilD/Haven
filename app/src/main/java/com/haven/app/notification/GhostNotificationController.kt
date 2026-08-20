@@ -1,11 +1,16 @@
 package com.haven.app.notification
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -36,6 +41,8 @@ const val REMOTE_INPUT_KEY = "ghost_quick_reply"
 private const val REQ_REPLY = 1
 private const val REQ_BUBBLE = 2
 private const val REQ_CONTENT = 3
+
+private const val TAG = "GhostNotification"
 
 /**
  * Builds/updates the single notification that serves as both the persistent quick-access
@@ -93,6 +100,17 @@ class GhostNotificationController @Inject constructor(
                 // Nothing there at all — a plain post is enough.
                 BubbleState.ABSENT -> Unit
             }
+        }
+        // Posting without POST_NOTIFICATIONS silently does nothing, which is the worst outcome
+        // here: the bubble *is* this notification, so a denied permission looks like the bubble
+        // feature being broken rather than a permission being off. Checked explicitly so the reason
+        // is at least in the log.
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            Log.w(TAG, "POST_NOTIFICATIONS not granted — no notification, and therefore no bubble")
+            return
         }
         notificationManager.notify(NOTIFICATION_ID, build(recentMessages, transientError))
     }

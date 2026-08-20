@@ -12,7 +12,9 @@ class HavenAgent @Inject constructor(
         provider: LLMProvider,
         history: List<ChatMessage>,
         maxSteps: Int = 5,
-        onPartial: ((String) -> Unit)? = null
+        onPartial: ((String) -> Unit)? = null,
+        /** Set by a leading /command; null means fall back to keyword matching. */
+        forcedToolNames: Set<String>? = null
     ): List<ChatMessage> {
         val messages = history.toMutableList()
 
@@ -21,7 +23,7 @@ class HavenAgent @Inject constructor(
         // view of what it can call (and, for Ghost, throw away the cached session in GhostProvider).
         val latestUserMessage = history.lastOrNull { it.role == "user" }?.content.orEmpty()
         val tools = if (provider.supportsToolUse) {
-            ToolRelevance.select(latestUserMessage, toolRegistry.allTools)
+            ToolRelevance.select(latestUserMessage, toolRegistry.allTools, forcedToolNames)
         } else {
             emptyList()
         }

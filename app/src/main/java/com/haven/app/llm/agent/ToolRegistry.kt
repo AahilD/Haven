@@ -12,6 +12,7 @@ import com.haven.app.llm.tools.WebSearchTools
 import com.haven.app.llm.tools.WikiTools
 import com.haven.app.util.KeystoreHelper
 import com.haven.app.util.Keys
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -61,6 +62,11 @@ class ToolRegistry @Inject constructor(
             // the tool's result instead lets the model see what went wrong and retry or explain.
             try {
                 handler(call.functionName, call.arguments)
+            } catch (cancellation: CancellationException) {
+                // Cancellation is not a tool failure. Caught as an Exception below it would be
+                // handed back to the model as a tool result, and the agent loop would carry on
+                // making inference calls for a turn the user already stopped.
+                throw cancellation
             } catch (e: Exception) {
                 JSONObject().put("error", "${call.functionName} failed: ${e.message ?: e::class.java.simpleName}").toString()
             }

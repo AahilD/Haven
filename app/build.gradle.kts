@@ -19,12 +19,18 @@ val localProperties = Properties().apply {
 
 android {
     namespace = "com.haven.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.haven.app"
         minSdk = 31
-        targetSdk = 35
+        // Android 16. Google Play requires API 36 for new submissions from 31 Aug 2026, but the
+        // reason to move now is behavioural: edge-to-edge can no longer be opted out of, so the
+        // window insets had to be handled properly regardless (see ChatOverlay). Verified safe
+        // here: all back handling already goes through BackHandler with
+        // enableOnBackInvokedCallback, no activity locks its orientation, and every bundled .so is
+        // already 16 KB-page aligned.
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
 
@@ -47,9 +53,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -69,6 +72,29 @@ android {
                 "META-INF/*.kotlin_module"
             )
         }
+    }
+}
+
+// Run with -PcomposeReports=true to dump stability/skippability reports into build/compose_*.
+// Off by default so ordinary builds don't pay for writing them.
+composeCompiler {
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_stability.conf"))
+
+    if (project.findProperty("composeReports") == "true") {
+        reportsDestination.set(layout.buildDirectory.dir("compose_reports"))
+        metricsDestination.set(layout.buildDirectory.dir("compose_metrics"))
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // Kotlin 2.x is changing where a bare annotation on a constructor parameter lands: today
+        // the parameter only, in future the backing field/property as well. Every @ApplicationContext
+        // and @Inject site in this project warned about it (11 warnings). Opting into the future
+        // behaviour now settles it in one place rather than annotating ~11 declarations with
+        // explicit use-site targets.
+        freeCompilerArgs.add("-Xannotation-default-target=param-property")
     }
 }
 

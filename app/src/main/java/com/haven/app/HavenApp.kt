@@ -90,7 +90,7 @@ class HavenApp : Application() {
         appScope.launch {
             restoreLock.withLock {
                 if (!prefs.quickAccessEnabledFlow.first()) return@withLock
-                val conversationId = prefs.quickAccessConversationIdFlow.first()
+                val conversationId = prefs.activeConversationIdFlow.first()
                 val history = conversationId?.let { messageDao.getForConversation(it).first() }.orEmpty()
                 notifications.show(history, forceNewPost = forceNewPost)
             }
@@ -117,6 +117,12 @@ class HavenApp : Application() {
      * killed outright: the model reloads on the next message instead of the whole process dying
      * and taking the user's open chat with it.
      */
+    // The RUNNING_* / COMPLETE constants are deprecated as of API 35 — the platform is moving to
+    // delivering only TRIM_MEMORY_UI_HIDDEN — but they are still delivered on the devices this runs
+    // on, and UI_HIDDEN is precisely the signal that must NOT free the engine (see below). Keeping
+    // the deprecated levels means the ~2.4GB is still released under real pressure today; if a
+    // future release stops delivering them the app simply stops early-releasing, which is safe.
+    @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         // Only genuine system-wide pressure, never the visibility levels.

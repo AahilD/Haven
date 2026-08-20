@@ -28,16 +28,21 @@ class GoogleAuthManager @Inject constructor(
         )
     }
 
-    private val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-        .requestEmail()
-        .requestScopes(
-            Scope(CalendarScopes.CALENDAR_READONLY),
-            Scope(CalendarScopes.CALENDAR_EVENTS),
-            Scope("https://www.googleapis.com/auth/tasks")
-        )
-        .build()
+    // Lazy, not eager. This is a @Singleton pulled in by SettingsViewModel, which MainActivity
+    // constructs during onCreate just to read the theme — so building a Play Services client here
+    // put that work on the main thread of every cold start, for a client most launches never use.
+    private val gso by lazy {
+        GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestEmail()
+            .requestScopes(
+                Scope(CalendarScopes.CALENDAR_READONLY),
+                Scope(CalendarScopes.CALENDAR_EVENTS),
+                Scope("https://www.googleapis.com/auth/tasks")
+            )
+            .build()
+    }
 
-    val client: GoogleSignInClient = GoogleSignIn.getClient(context, gso)
+    val client: GoogleSignInClient by lazy { GoogleSignIn.getClient(context, gso) }
 
     fun getSignedInAccount(): GoogleSignInAccount? =
         GoogleSignIn.getLastSignedInAccount(context)

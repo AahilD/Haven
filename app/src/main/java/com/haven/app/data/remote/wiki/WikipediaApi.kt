@@ -31,6 +31,15 @@ data class WikipediaResponse(
 
     data class Page(
         val title: String? = null,
-        val extract: String? = null
+        val extract: String? = null,
+        /**
+         * Wikipedia's search rank for this result.
+         *
+         * Essential, not incidental: `pages` is a JSON object keyed by page id, so iterating its
+         * values yields *page-id* order, which is arbitrary. Ignoring this field is why a search
+         * for "mango" surfaced the disambiguation page and the clothing retailer while the actual
+         * fruit article — ranked first — was shuffled out of the top three.
+         */
+        val index: Int? = null
     )
 }

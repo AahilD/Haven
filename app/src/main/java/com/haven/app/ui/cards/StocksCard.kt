@@ -32,8 +32,10 @@ fun StocksCard(
     state: StocksUiState,
     size: CardSize,
     onResize: (CardSize) -> Unit,
-    editMode: Boolean = false,
-    modifier: Modifier = Modifier
+    // First of the optional parameters, per the Compose API guidelines, so a caller can pass a
+    // modifier positionally without also having to supply editMode.
+    modifier: Modifier = Modifier,
+    editMode: Boolean = false
 ) {
     // Was a Card with 1.dp elevation and a bare animateContentSize() while every other card was a
     // Surface at 2.dp with an explicit spec — so it sat at a different height and resized on a

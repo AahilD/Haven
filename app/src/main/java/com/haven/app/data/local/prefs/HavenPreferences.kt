@@ -113,7 +113,6 @@ class HavenPreferences @Inject constructor(
 
     // Quick access (bubble + persistent notification)
     private val QUICK_ACCESS_ENABLED_KEY = booleanPreferencesKey("quick_access_enabled")
-    private val QUICK_ACCESS_CONVERSATION_ID_KEY = longPreferencesKey("quick_access_conversation_id")
 
     val quickAccessEnabledFlow: Flow<Boolean> = context.dataStore.data.map {
         it[QUICK_ACCESS_ENABLED_KEY] ?: false
@@ -121,14 +120,6 @@ class HavenPreferences @Inject constructor(
 
     suspend fun saveQuickAccessEnabled(enabled: Boolean) {
         context.dataStore.edit { it[QUICK_ACCESS_ENABLED_KEY] = enabled }
-    }
-
-    val quickAccessConversationIdFlow: Flow<Long?> = context.dataStore.data.map {
-        it[QUICK_ACCESS_CONVERSATION_ID_KEY]
-    }
-
-    suspend fun saveQuickAccessConversationId(id: Long) {
-        context.dataStore.edit { it[QUICK_ACCESS_CONVERSATION_ID_KEY] = id }
     }
 
     // Chat session restore. Haven can hold ~2.8GB with the Ghost model loaded, which makes it a

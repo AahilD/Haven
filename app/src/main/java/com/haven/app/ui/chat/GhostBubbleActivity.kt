@@ -7,8 +7,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -44,10 +45,11 @@ class GhostBubbleActivity : ComponentActivity() {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .statusBarsPadding()
-                            .imePadding()
+                            // One inset for status bar, navigation bar, cutout and IME — see the
+                            // note in ChatOverlay.
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
                     ) {
-                        GhostIdentityHeader(subtitle = "Quick access")
+                        GhostIdentityHeader(subtitle = "Your AI assistant")
                         ChatConversationBody(
                             viewModel = viewModel,
                             modifier = Modifier.weight(1f)

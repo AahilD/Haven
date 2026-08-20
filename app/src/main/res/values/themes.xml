@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.Haven" parent="android:Theme.Material.Light.NoActionBar" />
+    <!--
+      Was parented to android:Theme.Material.Light.NoActionBar unconditionally, so a cold start in
+      dark mode painted a full-screen white window before Compose's first frame landed. Split into
+      light/night variants with an explicit windowBackground matching the Compose theme instead.
+    -->
+    <style name="Theme.Haven" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/haven_window_background</item>
+    </style>
 </resources>

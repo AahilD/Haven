@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -48,6 +51,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.AlertDialog
@@ -66,7 +71,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,12 +90,26 @@ import com.haven.app.R
 import com.haven.app.data.local.db.entity.ConversationEntity
 import com.haven.app.ui.theme.Motion
 import com.haven.app.llm.Citation
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import com.haven.app.util.LatexSanitizer
+import kotlinx.coroutines.launch
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.markdownPadding
 import java.text.SimpleDateFormat
 import java.util.Locale
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import kotlinx.coroutines.isActive
+import androidx.compose.foundation.interaction.DragInteraction
 
 @Composable
 fun ChatOverlay(
@@ -111,12 +132,20 @@ fun ChatOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.90f))
+                // Fully opaque. At 90% the dashboard showed straight through the conversation —
+                // "Good night", the week strip and the task list were legible behind the reply
+                // text, which is a readability problem, not a depth effect.
+                .background(MaterialTheme.colorScheme.background)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
+                    // safeDrawing, not statusBarsPadding: the chat only ever inset its top, so with
+                    // edge-to-edge the input bar sat underneath the gesture bar at the bottom. This
+                    // covers status bar, navigation bar, display cutout and the IME in one — and
+                    // because insets union by max rather than sum, it replaces the separate
+                    // imePadding() below instead of stacking with it.
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
                 // Header
                 Row(
@@ -154,9 +183,7 @@ fun ChatOverlay(
 
                 ChatConversationBody(
                     viewModel = viewModel,
-                    modifier = Modifier
-                        .weight(1f)
-                        .imePadding()
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -177,6 +204,7 @@ fun ChatOverlay(
 
 /** The message list + input bar, with no header chrome — reused by [ChatOverlay] and the bubble/quick-access UI. */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
@@ -185,24 +213,74 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
     Column(modifier = modifier.fillMaxWidth()) {
         val listState = rememberLazyListState()
         val visibleMessages = messages.filter { it.role == "user" || (it.role == "assistant" && it.content.isNotBlank()) }
-        // Also keyed on the streaming text so the view follows the answer as it grows, but
-        // scrolled without animation during streaming — animating every token fights the user and
-        // never settles.
-        LaunchedEffect(visibleMessages.size, isLoading) {
-            val target = visibleMessages.size - 1 + if (isLoading) 1 else 0
-            if (target >= 0) listState.animateScrollToItem(target)
-        }
-        // Follow the answer only when the user is already at the bottom, and without animation.
-        // Animating a scroll per token never settles, and force-scrolling steals the view from
-        // someone who has deliberately scrolled up to re-read something.
-        LaunchedEffect(streamingText) {
-            if (streamingText == null) return@LaunchedEffect
-            val info = listState.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
-            if (lastVisible >= info.totalItemsCount - 2) {
-                listState.scrollToItem((info.totalItemsCount - 1).coerceAtLeast(0))
+
+        // Whether the newest content is actually on screen. Everything below keys off this rather
+        // than scrolling unconditionally: being dragged back down mid-answer makes it impossible to
+        // read the start of a long reply while the rest is still being written.
+        val isAtBottom by remember {
+            derivedStateOf {
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
+                last.index == info.totalItemsCount - 1 &&
+                    last.offset + last.size <= info.viewportEndOffset + AT_BOTTOM_SLACK_PX
             }
         }
+
+        // A new message jumps to the bottom only if the user was already there — except their own
+        // message, which always does, since they just pressed send and expect to see it.
+        var openedOnce by remember { mutableStateOf(false) }
+        LaunchedEffect(visibleMessages.size) {
+            if (visibleMessages.isEmpty()) return@LaunchedEffect
+            if (isAtBottom || visibleMessages.last().role == "user") {
+                // The first pass positions the view on an already-full conversation, so it jumps;
+                // later ones follow a message the user just watched arrive, so they animate.
+                listState.scrollToBottom(animate = openedOnce)
+            }
+            openedOnce = true
+        }
+
+        // Opening the keyboard shrinks the viewport out from under the conversation, which would
+        // otherwise leave the newest message hidden behind it.
+        val imeVisible = WindowInsets.isImeVisible
+        LaunchedEffect(imeVisible) {
+            if (imeVisible) listState.scrollToBottom(animate = false)
+        }
+
+        // Following disengages only when the *user* drags, never merely because the text outran
+        // the scroll. Gating on "is the view at the bottom" instead was a latch: with the reveal
+        // updating ~30x/sec the follow effect was restarted and cancelled mid-scroll, fell a little
+        // behind, and having fallen behind concluded the user had scrolled away and stopped
+        // following for the rest of the answer.
+        var userScrolledAway by remember { mutableStateOf(false) }
+        LaunchedEffect(listState) {
+            listState.interactionSource.interactions.collect { interaction ->
+                if (interaction is DragInteraction.Start) userScrolledAway = true
+            }
+        }
+        // Getting back to the bottom under your own steam re-engages it.
+        LaunchedEffect(isAtBottom) { if (isAtBottom) userScrolledAway = false }
+
+        // Follow the answer as it grows, once per frame for as long as it is streaming.
+        //
+        // Keyed on *whether* a stream is running rather than on its text: keying on the text
+        // restarted this effect on every reveal tick, so it spent its life being cancelled before
+        // it could scroll. Scrolling by the overshoot moves only the pixels the content actually
+        // grew — scrollToItem(lastIndex) would pin the message's top to the viewport top, which for
+        // a reply taller than the screen shows its beginning and pushes new text off the bottom.
+        val isStreaming = streamingText != null
+        LaunchedEffect(isStreaming) {
+            if (!isStreaming) return@LaunchedEffect
+            while (isActive) {
+                withFrameNanos { }
+                if (userScrolledAway) continue
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull() ?: continue
+                if (last.index < info.totalItemsCount - 1) continue
+                val overshoot = last.offset + last.size - info.viewportEndOffset
+                if (overshoot > 0) listState.scrollBy(overshoot.toFloat())
+            }
+        }
+
         SelectionContainer(modifier = Modifier.weight(1f)) {
             LazyColumn(
                 modifier = Modifier
@@ -213,7 +291,13 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp)
             ) {
                 item {
-                    GhostBubble("Hi Aahil! I'm Ghost. Ask me anything or tell me what to do.")
+                    GhostBubble(
+                        "Hi Aahil! I'm Ghost. Ask me anything or tell me what to do.\n\n" +
+                            "Start a message with a command to pick the tool yourself — " +
+                            "**/search**, **/wiki**, **/task**, **/calendar**, **/news**, " +
+                            "**/device**, **/remember**, or **/model** to answer with no tools " +
+                            "(the fastest)."
+                    )
                 }
                 // Keyed so appending a message doesn't rebuild the rows above it.
                 itemsIndexed(
@@ -238,7 +322,46 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
                         // Show the answer as it arrives; fall back to the dots until the first
                         // token lands (prefill still has to finish before anything can stream).
                         val partial = streamingText
-                        if (partial.isNullOrBlank()) TypingIndicator() else GhostBubble(text = partial)
+                        if (partial.isNullOrBlank()) TypingIndicator() else GhostBubble(text = partial, streaming = true)
+                    }
+                }
+            }
+        }
+
+        // Only while there is something new to jump back to — scrolling up through finished
+        // history shouldn't put a button on screen.
+        AnimatedVisibility(
+            visible = userScrolledAway && isLoading,
+            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+            exit = fadeOut() + scaleOut(targetScale = 0.85f)
+        ) {
+            val scope = rememberCoroutineScope()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    tonalElevation = 3.dp,
+                    onClick = { scope.launch { listState.scrollToBottom() } }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Jump to latest",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
                     }
                 }
             }
@@ -248,8 +371,9 @@ fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            enabled = !isLoading,
-            onSend = { viewModel.sendMessage(it) }
+            isGenerating = isLoading,
+            onSend = { viewModel.sendMessage(it) },
+            onStop = { viewModel.cancelTurn() }
         )
     }
 }
@@ -399,6 +523,8 @@ private fun GhostBubble(
     providerName: String? = null,
     source: String? = null,
     citations: List<Citation> = emptyList(),
+    /** Mid-stream: use the cheap in-place renderer instead of rebuilding the markdown tree. */
+    streaming: Boolean = false,
     durationMs: Long? = null,
     isError: Boolean = false,
     onRetry: (() -> Unit)? = null
@@ -419,9 +545,25 @@ private fun GhostBubble(
                         modifier = Modifier.padding(12.dp)
                     )
                 }
+            } else if (streaming || !needsFullMarkdown(LatexSanitizer.sanitize(text))) {
+                // Also handles finished replies whose formatting the streaming renderer covers, so
+                // the common answer is drawn by one renderer from first token to last and never
+                // re-flows. See needsFullMarkdown.
+                StreamingText(text = LatexSanitizer.sanitize(text))
             } else {
                 Markdown(
                     content = LatexSanitizer.sanitize(text),
+                    // Spacing pinned to the same values StreamingText uses. Left at defaults, the
+                    // markdown renderer put a full blank line between list items while the
+                    // streaming renderer packed them tightly — so a bulleted answer visibly
+                    // *expanded* the moment it finished. Matching both ends makes the handover
+                    // invisible, and the tighter spacing fits more answer on a phone screen.
+                    padding = markdownPadding(
+                        block = ChatSpacing.BLOCK,
+                        list = ChatSpacing.LIST,
+                        listItemTop = ChatSpacing.LIST_ITEM,
+                        listItemBottom = ChatSpacing.LIST_ITEM
+                    ),
                     // Body style pinned to the same one the streaming path uses, so the answer
                     // doesn't visibly re-set when formatting is applied at the end of a stream.
                     typography = markdownTypography(
@@ -441,18 +583,40 @@ private fun GhostBubble(
                 SourceCards(citations)
             }
             if (!providerName.isNullOrBlank()) {
-                // provider · where the answer came from · how long it took
+                // provider · where the answer came from · how long it took, with a copy action
                 val meta = listOfNotNull(
                     providerName,
                     source?.takeIf { it.isNotBlank() },
                     durationMs?.let { "%.1fs".format(it / 1000f) }
                 ).joinToString(" · ")
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                val clipboard = LocalClipboard.current
+                val clipboardScope = rememberCoroutineScope()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 2.dp)
-                )
+                ) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    IconButton(
+                        onClick = {
+                            clipboardScope.launch {
+                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Ghost reply", text)))
+                            }
+                        },
+                        modifier = Modifier.size(22.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy reply",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
             }
             if (onRetry != null) {
                 TextButton(onClick = onRetry, modifier = Modifier.padding(top = 2.dp)) {
@@ -615,11 +779,12 @@ private fun TypingIndicator() {
 @Composable
 private fun ChatInputBar(
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onSend: (String) -> Unit
+    isGenerating: Boolean = false,
+    onSend: (String) -> Unit,
+    onStop: () -> Unit = {}
 ) {
     var text by remember { mutableStateOf("") }
-    val canSend = enabled && text.isNotBlank()
+    val canSend = !isGenerating && text.isNotBlank()
 
     Surface(
         modifier = modifier,
@@ -656,24 +821,58 @@ private fun ChatInputBar(
                     }
                 }
             )
+            // Becomes a stop control while generating. A local reply can run 45s+, and having no
+            // way out of a wrong question — short of waiting it out — is worse the slower the
+            // model is.
+            val active = canSend || isGenerating
             IconButton(
-                onClick = { if (canSend) { onSend(text); text = "" } },
-                enabled = canSend,
+                onClick = {
+                    if (isGenerating) onStop()
+                    else if (canSend) { onSend(text); text = "" }
+                },
+                enabled = active,
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(
-                        if (canSend) MaterialTheme.colorScheme.primary
+                        if (active) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.surfaceVariant
                     )
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "Send",
-                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary
+                    imageVector = if (isGenerating) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                    contentDescription = if (isGenerating) "Stop generating" else "Send",
+                    tint = if (active) MaterialTheme.colorScheme.onPrimary
                         else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+    }
+}
+
+/** How close to the end still counts as "at the bottom", in pixels. */
+private const val AT_BOTTOM_SLACK_PX = 24
+
+/**
+ * Scrolls so the very end of the content is visible.
+ *
+ * Not the same as `scrollToItem(lastIndex)`, which aligns that item's *top* with the top of the
+ * viewport — for a reply taller than the screen that shows its beginning, not its end. The second
+ * pass covers the remainder once the target item has actually been measured.
+ */
+private suspend fun LazyListState.scrollToBottom(animate: Boolean = true) {
+    val lastIndex = layoutInfo.totalItemsCount - 1
+    if (lastIndex < 0) return
+    // Animating covers the whole distance, which forces the LazyColumn to compose and measure every
+    // message it passes over. Opening onto a long conversation therefore animated through the lot
+    // in one frame — 120+ dropped frames on chat open. Jumping straight there skips the ones in
+    // between, and on first layout there is nothing for the user to follow anyway.
+    if (animate) animateScrollToItem(lastIndex) else scrollToItem(lastIndex)
+    withFrameNanos { }
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull() ?: return
+    val overshoot = last.offset + last.size - info.viewportEndOffset
+    if (overshoot > 0) {
+        if (animate) animateScrollBy(overshoot.toFloat()) else scrollBy(overshoot.toFloat())
     }
 }

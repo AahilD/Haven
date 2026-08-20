@@ -35,7 +35,13 @@ object DatabaseModule {
             // relying on destructive fallback has already thrown away chat history and saved
             // memories more than once.
             .addMigrations(MIGRATION_5_6)
-            .fallbackToDestructiveMigration(true) // pre-release app, no user data to preserve across schema changes yet
+            // No fallbackToDestructiveMigration. It was still enabled directly underneath the
+            // comment above, which made that comment false: the next schema bump without a matching
+            // migration would have silently wiped the database again — and it no longer holds
+            // throwaway data, it holds the conversation history and everything Ghost has been asked
+            // to remember about the user. Without the fallback, a missing migration fails loudly at
+            // startup instead, which is a bug to fix rather than data to mourn. Schemas are exported
+            // to app/schemas, so writing the migration is mechanical.
             .build()
 
     @Provides

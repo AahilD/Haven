@@ -5,6 +5,7 @@ import com.haven.app.data.remote.websearch.WebSearchApi
 import com.haven.app.llm.Tool
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.CancellationException
 import retrofit2.HttpException
 import javax.inject.Inject
 
@@ -57,6 +58,8 @@ class WebSearchTools @Inject constructor(
                 } else {
                     JSONObject().put("results", results).toString()
                 }
+            } catch (cancellation: CancellationException) {
+                throw cancellation   // a stopped turn is not a search failure
             } catch (e: Exception) {
                 val detail = if (e is HttpException) e.response()?.errorBody()?.string() ?: e.message() else e.message
                 Log.e("WebSearchTools", "web_search failed: $detail", e)

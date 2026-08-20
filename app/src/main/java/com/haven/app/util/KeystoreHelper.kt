@@ -1,6 +1,7 @@
 package com.haven.app.util
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -22,7 +23,7 @@ class KeystoreHelper @Inject constructor(
         )
     }
 
-    fun save(key: String, value: String) = prefs.edit().putString(key, value).apply()
+    fun save(key: String, value: String) = prefs.edit { putString(key, value) }
     fun get(key: String): String? = prefs.getString(key, null)
-    fun delete(key: String) = prefs.edit().remove(key).apply()
+    fun delete(key: String) = prefs.edit { remove(key) }
 }

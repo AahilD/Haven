@@ -251,7 +251,9 @@ private fun DashboardHeader(onProfileClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            // No statusBarsPadding here: this is an item inside the Scaffold's content, and the
+            // Scaffold's innerPadding has already inset the system bars. Doing both left a second
+            // status bar's worth of dead space above the greeting.
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -298,7 +300,9 @@ private fun EditModeHeader(onDone: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            // No statusBarsPadding here: this is an item inside the Scaffold's content, and the
+            // Scaffold's innerPadding has already inset the system bars. Doing both left a second
+            // status bar's worth of dead space above the greeting.
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
