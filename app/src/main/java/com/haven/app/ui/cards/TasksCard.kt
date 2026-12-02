@@ -1,6 +1,10 @@
 package com.haven.app.ui.cards
 
 import androidx.compose.foundation.layout.Arrangement
+import com.haven.app.ui.theme.ButtonShape
+import com.haven.app.ui.theme.CapsTitle
+import androidx.compose.ui.unit.sp
+import com.haven.app.ui.theme.CapsTitleStyle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -118,11 +122,8 @@ private fun TasksNotConnected() {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column {
-            Text(
+            CapsTitle(
                 text = "Tasks",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = "Connect Google in Settings",
@@ -162,9 +163,9 @@ private fun TasksSmall(tasks: List<Task>) {
         }
         if (next != null) {
             Column(horizontalAlignment = Alignment.End) {
-                Text(
+                CapsTitle(
                     text = "Up next",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = CapsTitleStyle.copy(fontSize = 11.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
@@ -197,11 +198,8 @@ private fun TasksMedium(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            CapsTitle(
                 text = "Tasks",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = "${pending.size} pending",
@@ -250,11 +248,8 @@ private fun TasksLarge(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            CapsTitle(
                 text = "Tasks",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = "${pending.size} pending · ${completed.size} done",
@@ -284,9 +279,9 @@ private fun TasksLarge(
             }
             if (completed.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
-                Text(
+                CapsTitle(
                     text = "Completed",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = CapsTitleStyle.copy(fontSize = 11.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(6.dp))
@@ -371,7 +366,7 @@ private fun TaskRow(
 @Composable
 private fun AddTaskButton(onAdd: () -> Unit) {
     Spacer(Modifier.height(4.dp))
-    TextButton(onClick = onAdd) {
+    TextButton(shape = ButtonShape, onClick = onAdd) {
         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(4.dp))
         Text("Add task")
@@ -390,7 +385,7 @@ private fun TaskListSelector(
             FilterChip(
                 selected = list.id == selected,
                 onClick = { onSelect(list.id) },
-                label = { Text(list.title, style = MaterialTheme.typography.labelSmall) }
+                label = { Text(list.title, style = MaterialTheme.typography.labelMedium) }
             )
         }
     }
@@ -452,7 +447,7 @@ private fun TaskEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            TextButton(shape = ButtonShape, 
                 onClick = { onSave(title.trim(), notes.trim().ifBlank { null }, dueParsed) },
                 enabled = title.isNotBlank() && !dueInvalid
             ) { Text("Save") }
@@ -460,11 +455,11 @@ private fun TaskEditorDialog(
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
+                    TextButton(shape = ButtonShape, onClick = onDelete) {
                         Text("Delete", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(shape = ButtonShape, onClick = onDismiss) { Text("Cancel") }
             }
         }
     )

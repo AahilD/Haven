@@ -105,17 +105,6 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Opens whatever conversation is currently active — the same one the in-app chat shows. The
-     * surface you reach Ghost through shouldn't fork the conversation.
-     */
-    fun openQuickAccessConversation() {
-        viewModelScope.launch {
-            val id = prefs.activeConversationIdFlow.first()
-            if (id != null && conversationDao.exists(id)) switchConversation(id) else newConversation()
-        }
-    }
-
     fun deleteConversation(id: Long) {
         viewModelScope.launch {
             conversationDao.delete(id)

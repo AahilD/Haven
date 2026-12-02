@@ -20,9 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.haven.app.ui.theme.ButtonShape
 import com.haven.app.ui.theme.Motion
 
-private val CardShape = RoundedCornerShape(16.dp)
+private val CardShape = RoundedCornerShape(12.dp)
 
 /**
  * The shell every dashboard card sits in: surface, corner radius, elevation, resize animation, and
@@ -44,15 +45,16 @@ fun DashboardCard(
     resizable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    // A 1px hairline at rest (the theme's wireframe look, no shadow), orange 2px while editing.
     // Animated so entering edit mode reads as a state change rather than a hard cut.
     val borderColor by animateColorAsState(
-        targetValue = if (editMode) MaterialTheme.colorScheme.primary
-                      else MaterialTheme.colorScheme.primary.copy(alpha = 0f),
+        targetValue = if (editMode) MaterialTheme.colorScheme.primaryContainer
+                      else MaterialTheme.colorScheme.outlineVariant,
         animationSpec = Motion.colorChange,
         label = "editBorder"
     )
     val borderWidth by animateDpAsState(
-        targetValue = if (editMode) 2.dp else 0.dp,
+        targetValue = if (editMode) 2.dp else 1.dp,
         animationSpec = Motion.dpChange,
         label = "editBorderWidth"
     )
@@ -64,7 +66,7 @@ fun DashboardCard(
             .border(width = borderWidth, color = borderColor, shape = CardShape),
         shape = CardShape,
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = if (editMode) 6.dp else 2.dp
+        tonalElevation = 0.dp
     ) {
         Column {
             content()
@@ -91,7 +93,7 @@ private fun CardSizeSelector(current: CardSize, onSelect: (CardSize) -> Unit) {
             SegmentedButton(
                 selected = option == current,
                 onClick = { onSelect(option) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = sizes.size),
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = sizes.size, baseShape = ButtonShape),
                 label = {
                     Text(
                         text = when (option) {

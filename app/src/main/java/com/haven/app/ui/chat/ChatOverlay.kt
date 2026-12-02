@@ -1,6 +1,9 @@
 package com.haven.app.ui.chat
 
 import androidx.activity.compose.BackHandler
+import com.haven.app.ui.theme.ButtonShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -84,11 +87,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haven.app.R
 import com.haven.app.data.local.db.entity.ConversationEntity
+import com.haven.app.ui.theme.CapsTitle
 import com.haven.app.ui.theme.Motion
+import com.haven.app.ui.theme.Stripes
 import com.haven.app.llm.Citation
 import android.content.ClipData
 import androidx.compose.ui.platform.ClipEntry
@@ -147,6 +153,7 @@ fun ChatOverlay(
                     // imePadding() below instead of stacking with it.
                     .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
+                Stripes(height = 4.dp)
                 // Header
                 Row(
                     modifier = Modifier
@@ -202,7 +209,7 @@ fun ChatOverlay(
     }
 }
 
-/** The message list + input bar, with no header chrome — reused by [ChatOverlay] and the bubble/quick-access UI. */
+/** The message list + input bar, with no header chrome — used by [ChatOverlay]. */
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun ChatConversationBody(viewModel: ChatViewModel, modifier: Modifier = Modifier) {
@@ -502,10 +509,10 @@ private fun RenameDialog(initialTitle: String, onConfirm: (String) -> Unit, onDi
             )
         },
         confirmButton = {
-            TextButton(onClick = { if (text.isNotBlank()) onConfirm(text) }) { Text("Save") }
+            TextButton(shape = ButtonShape, onClick = { if (text.isNotBlank()) onConfirm(text) }) { Text("Save") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(shape = ButtonShape, onClick = onDismiss) { Text("Cancel") }
         }
     )
 }
@@ -569,8 +576,8 @@ private fun GhostBubble(
                     ),
                     colors = markdownColor(
                         text = MaterialTheme.colorScheme.onSurface,
-                        codeBackground = MaterialTheme.colorScheme.surfaceVariant,
-                        inlineCodeBackground = MaterialTheme.colorScheme.surfaceVariant,
+                        codeBackground = MaterialTheme.colorScheme.surface,
+                        inlineCodeBackground = MaterialTheme.colorScheme.surface,
                         dividerColor = MaterialTheme.colorScheme.outlineVariant
                     )
                 )
@@ -616,7 +623,7 @@ private fun GhostBubble(
                 }
             }
             if (onRetry != null) {
-                TextButton(onClick = onRetry, modifier = Modifier.padding(top = 2.dp)) {
+                TextButton(shape = ButtonShape, onClick = onRetry, modifier = Modifier.padding(top = 2.dp)) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = null,
@@ -638,21 +645,21 @@ fun UserBubble(text: String) {
         horizontalArrangement = Arrangement.End
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp),
-            color = MaterialTheme.colorScheme.primary,
+            shape = RoundedCornerShape(12.dp, 4.dp, 12.dp, 12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
             modifier = Modifier.widthIn(max = 280.dp)
         ) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }
     }
 }
 
-/** Ghost's name badge, shared by the overlay and the bubble so the two can't drift apart. */
+/** Ghost's name badge in the chat header. */
 @Composable
 fun GhostIdentityHeader(subtitle: String, padded: Boolean = true) {
     Row(
@@ -660,19 +667,16 @@ fun GhostIdentityHeader(subtitle: String, padded: Boolean = true) {
                    else Modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_ghost_notification),
+        Image(
+            painter = painterResource(R.drawable.ic_ghost),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.width(8.dp))
         Column {
-            Text(
+            CapsTitle(
                 text = "Ghost",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.12.em)
             )
             Text(
                 text = subtitle,
@@ -694,7 +698,8 @@ private fun SourceCards(citations: List<Citation>) {
         items(citations, key = { it.url ?: it.title }) { citation ->
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .width(190.dp)
                     .clickable(enabled = citation.url != null) {
@@ -777,9 +782,9 @@ private fun ChatInputBar(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 1.dp
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(
             modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
@@ -824,14 +829,14 @@ private fun ChatInputBar(
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(
-                        if (active) MaterialTheme.colorScheme.primary
+                        if (active) MaterialTheme.colorScheme.primaryContainer
                         else MaterialTheme.colorScheme.surfaceVariant
                     )
             ) {
                 Icon(
                     imageVector = if (isGenerating) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
                     contentDescription = if (isGenerating) "Stop generating" else "Send",
-                    tint = if (active) MaterialTheme.colorScheme.onPrimary
+                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

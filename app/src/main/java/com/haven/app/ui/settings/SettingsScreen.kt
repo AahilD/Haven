@@ -1,7 +1,7 @@
 package com.haven.app.ui.settings
 
 import android.Manifest
-import android.os.Build
+import com.haven.app.ui.theme.ButtonShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -38,18 +38,23 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.haven.app.ui.theme.CapsTitleStyle
+import com.haven.app.ui.theme.CapsTitle
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.BorderStroke
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -76,12 +81,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
     val newsTopics          by viewModel.newsTopics.collectAsStateWithLifecycle()
     val googleAccountEmail  by viewModel.googleAccountEmail.collectAsStateWithLifecycle()
     val signInError         by viewModel.signInError.collectAsStateWithLifecycle()
-    val quickAccessEnabled  by viewModel.quickAccessEnabled.collectAsStateWithLifecycle()
     val ghostMemories       by viewModel.ghostMemories.collectAsStateWithLifecycle()
-
-    val notificationPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
-    } else null
 
     val contactsPermission = rememberPermissionState(Manifest.permission.READ_CONTACTS)
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -95,7 +95,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { CapsTitle("Settings", style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 0.1.em)) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -178,7 +179,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         Text("Use device location", style = MaterialTheme.typography.bodyMedium)
                         Text(
                             "Requires location permission",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -208,7 +209,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         })
                     )
                     Spacer(Modifier.height(6.dp))
-                    Button(
+                    Button(shape = ButtonShape, 
                         onClick = { viewModel.setWeatherCity(cityInput) },
                         enabled = cityInput.isNotBlank()
                     ) {
@@ -218,7 +219,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "Currently set to: $weatherCity",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -234,7 +235,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "Haven fetches headlines for each topic from Google News RSS. You can also ask Ghost to follow or unfollow topics.",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
@@ -251,7 +252,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                 } else {
                     Text(
                         "No topics yet — showing default feeds (BBC, Reuters).",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(8.dp))
@@ -280,7 +281,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                     )
                 }
                 Spacer(Modifier.height(6.dp))
-                Button(
+                Button(shape = ButtonShape, 
                     onClick = {
                         viewModel.addNewsTopic(topicInput, topicInput)
                         topicInput = ""
@@ -301,7 +302,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "Connects both the Calendar and Tasks cards. Grants read/write access to your Google Calendar and Tasks.",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(12.dp))
@@ -309,14 +310,14 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                 if (googleAccountEmail != null) {
                     SettingRow("Connected as", googleAccountEmail!!)
                     Spacer(Modifier.height(12.dp))
-                    Button(
+                    Button(shape = ButtonShape, 
                         onClick = { viewModel.signOutGoogle() },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Disconnect Account")
                     }
                 } else {
-                    Button(
+                    Button(shape = ButtonShape, 
                         onClick = { viewModel.dismissSignInError(); googleSignInLauncher.launch(viewModel.getSignInIntent()) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -326,7 +327,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = "Sign-in failed: $signInError",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
                     }
@@ -366,7 +367,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                                     "Claude" -> "Anthropic · claude-haiku-4-5"
                                     else     -> ""
                                 },
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -399,7 +400,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                             "Claude" -> "Get a key at console.anthropic.com"
                             else     -> ""
                         },
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -415,7 +416,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                 Text(
                     "Facts, preferences, and personality instructions Ghost carries into every conversation. " +
                         "Ghost can add these itself when you tell it something worth remembering, or you can add them here directly.",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
@@ -423,7 +424,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                 if (ghostMemories.isEmpty()) {
                     Text(
                         "Nothing remembered yet.",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(8.dp))
@@ -467,7 +468,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                     )
                 }
                 Spacer(Modifier.height(6.dp))
-                Button(
+                Button(shape = ButtonShape, 
                     onClick = {
                         viewModel.addGhostMemory(memoryInput)
                         memoryInput = ""
@@ -476,53 +477,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(" Add Memory")
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // ── Quick Access ──────────────────────────────────────────────────
-            SectionHeader("Quick Access")
-            SectionCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        SettingLabel("Floating chat bubble")
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Reach Ghost from anywhere as a floating bubble over other apps. The shade notification is hidden while the bubble is active — it only reappears if bubbles are turned off for Haven.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = quickAccessEnabled,
-                        onCheckedChange = { checked ->
-                            if (checked && notificationPermission != null && !notificationPermission.status.isGranted) {
-                                notificationPermission.launchPermissionRequest()
-                            }
-                            viewModel.setQuickAccessEnabled(checked)
-                        }
-                    )
-                }
-
-                if (quickAccessEnabled) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Bubbles are off for Haven by default — Android requires you to allow them per app, and no app can grant that for you.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Button(
-                        onClick = { context.startActivity(bubbleSettingsIntent(context)) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Allow bubbles for Haven")
-                    }
                 }
             }
 
@@ -537,7 +491,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                     "Lets Ghost search the web and read real results instead of only answering from what it already knows. " +
                         "Get a free key at brave.com/search/api (2,000 searches/month). Leave blank to turn search off — " +
                         "Ghost then answers from its own knowledge and won't offer to search.",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(12.dp))
@@ -564,7 +518,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "Lets Ghost look up a saved contact's number when you ask it to call or text someone by name.",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -575,7 +529,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                             color = MaterialTheme.colorScheme.primary
                         )
                     } else {
-                        TextButton(onClick = { contactsPermission.launchPermissionRequest() }) {
+                        TextButton(shape = ButtonShape, onClick = { contactsPermission.launchPermissionRequest() }) {
                             Text("Grant")
                         }
                     }
@@ -627,12 +581,11 @@ private fun TopicChips(topics: List<String>, onRemove: (String) -> Unit) {
 
 @Composable
 private fun SectionHeader(title: String) {
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.SemiBold,
+    CapsTitle(
+        text = title,
+        style = CapsTitleStyle.copy(fontSize = 12.sp),
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
     )
 }
 
@@ -642,7 +595,7 @@ private fun SectionCard(content: @Composable () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(16.dp)) { content() }
     }
@@ -653,7 +606,6 @@ private fun SettingLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface
     )
 }
@@ -684,11 +636,11 @@ private fun GhostModelSection(viewModel: SettingsViewModel) {
         is com.haven.app.llm.GhostModelState.NotDownloaded -> {
             Text(
                 "Ghost's model (~2.6GB) isn't downloaded yet — needed to chat on-device.",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(8.dp))
-            Button(onClick = { requestDownload() }, modifier = Modifier.fillMaxWidth()) {
+            Button(shape = ButtonShape, onClick = { requestDownload() }, modifier = Modifier.fillMaxWidth()) {
                 Text("Download Ghost model")
             }
         }
@@ -696,27 +648,27 @@ private fun GhostModelSection(viewModel: SettingsViewModel) {
             val progress = if (s.totalBytes > 0) s.downloadedBytes.toFloat() / s.totalBytes else 0f
             Text(
                 "Downloading Ghost model… ${(progress * 100).toInt()}% (${s.downloadedBytes / 1_000_000}MB / ${s.totalBytes / 1_000_000}MB)",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { viewModel.cancelGhostModelDownload() }) { Text("Cancel") }
+            TextButton(shape = ButtonShape, onClick = { viewModel.cancelGhostModelDownload() }) { Text("Cancel") }
         }
         is com.haven.app.llm.GhostModelState.Downloaded -> {
             SettingRow("Ghost model", "Downloaded (${s.sizeBytes / 1_000_000}MB)")
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { showDeleteConfirm = true }) { Text("Delete model") }
+            TextButton(shape = ButtonShape, onClick = { showDeleteConfirm = true }) { Text("Delete model") }
         }
         is com.haven.app.llm.GhostModelState.Failed -> {
             Text(
                 "Download failed: ${s.message}",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )
             Spacer(Modifier.height(8.dp))
-            Button(onClick = { requestDownload() }, modifier = Modifier.fillMaxWidth()) {
+            Button(shape = ButtonShape, onClick = { requestDownload() }, modifier = Modifier.fillMaxWidth()) {
                 Text("Retry download")
             }
         }
@@ -728,13 +680,13 @@ private fun GhostModelSection(viewModel: SettingsViewModel) {
             title = { Text("Not on Wi-Fi") },
             text = { Text("Ghost's model is ~2.6GB. Downloading over cellular data may use a large portion of your data plan. Continue anyway?") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(shape = ButtonShape, onClick = {
                     showCellularWarning = false
                     viewModel.startGhostModelDownload()
                 }) { Text("Download anyway") }
             },
             dismissButton = {
-                TextButton(onClick = { showCellularWarning = false }) { Text("Cancel") }
+                TextButton(shape = ButtonShape, onClick = { showCellularWarning = false }) { Text("Cancel") }
             }
         )
     }
@@ -745,13 +697,13 @@ private fun GhostModelSection(viewModel: SettingsViewModel) {
             title = { Text("Delete Ghost model?") },
             text = { Text("This removes the ~2.6GB model from your device. You'll need to download it again to use Ghost.") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(shape = ButtonShape, onClick = {
                     showDeleteConfirm = false
                     viewModel.deleteGhostModel()
                 }) { Text("Delete") }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+                TextButton(shape = ButtonShape, onClick = { showDeleteConfirm = false }) { Text("Cancel") }
             }
         )
     }
@@ -786,19 +738,4 @@ private fun ApiKeyField(
         },
         singleLine = true
     )
-}
-
-/**
- * Deep-links to the per-app bubble setting. Bubbles are opt-in per app on Android 11+ and an app
- * can't grant that itself, so the best it can do is land the user on the exact screen instead of
- * telling them to hunt for it. Falls back to the app's notification settings if the OEM's Settings
- * app doesn't handle the bubble-specific action.
- */
-private fun bubbleSettingsIntent(context: android.content.Context): android.content.Intent {
-    val bubbleIntent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
-        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
-    val resolves = context.packageManager.resolveActivity(bubbleIntent, 0) != null
-    return if (resolves) bubbleIntent
-    else android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
 }

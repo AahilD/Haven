@@ -1,6 +1,8 @@
 package com.haven.app.ui.cards
 
 import androidx.compose.animation.animateContentSize
+import com.haven.app.ui.theme.CapsTitle
+import com.haven.app.ui.theme.JetBrainsMono
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,10 +51,8 @@ fun StocksCard(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
                 )
-                Text(
+                CapsTitle(
                     text = "Stocks",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 6.dp)
                 )
             }
@@ -129,7 +129,7 @@ private fun StockRow(stock: Stock, showChange: Boolean) {
                 Icon(
                     imageVector = if (isPositive) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
                     contentDescription = null,
-                    tint = if (isPositive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    tint = if (isPositive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
                     modifier = Modifier
                         .size(16.dp)
                         .padding(end = 4.dp)
@@ -139,14 +139,15 @@ private fun StockRow(stock: Stock, showChange: Boolean) {
                 Text(
                     text = if (stock.price != null) "$%.2f".format(stock.price) else "--",
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Medium
                 )
                 if (showChange) {
                     Text(
                         text = if (changePercent != null) "%+.2f%%".format(changePercent) else "--",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (changePercent != null) {
-                            if (isPositive) MaterialTheme.colorScheme.primary
+                            if (isPositive) MaterialTheme.colorScheme.tertiary
                             else MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant

@@ -25,7 +25,7 @@ class HavenPreferences @Inject constructor(
     private val LLM_PROVIDER_KEY = stringPreferencesKey("llm_provider")
 
     val themeFlow: Flow<ThemeChoice> = context.dataStore.data.map {
-        ThemeChoice.valueOf(it[THEME_KEY] ?: ThemeChoice.MATERIAL_YOU.name)
+        ThemeChoice.valueOf(it[THEME_KEY] ?: ThemeChoice.SYSTEM.name)
     }
 
     suspend fun saveTheme(choice: ThemeChoice) {
@@ -109,17 +109,6 @@ class HavenPreferences @Inject constructor(
 
     suspend fun saveCardOrder(order: List<CardType>) {
         context.dataStore.edit { it[CARD_ORDER_KEY] = order.joinToString(",") { type -> type.name } }
-    }
-
-    // Quick access (bubble + persistent notification)
-    private val QUICK_ACCESS_ENABLED_KEY = booleanPreferencesKey("quick_access_enabled")
-
-    val quickAccessEnabledFlow: Flow<Boolean> = context.dataStore.data.map {
-        it[QUICK_ACCESS_ENABLED_KEY] ?: false
-    }
-
-    suspend fun saveQuickAccessEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[QUICK_ACCESS_ENABLED_KEY] = enabled }
     }
 
     // Chat session restore. Haven can hold ~2.8GB with the Ghost model loaded, which makes it a

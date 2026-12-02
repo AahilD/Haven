@@ -14,7 +14,7 @@ import java.util.Locale
 import javax.inject.Inject
 
 // ThreadLocal — SimpleDateFormat isn't thread-safe and this app's coroutine dispatchers can
-// invoke tool handlers concurrently from different conversations (e.g. bubble reply + in-app chat).
+// invoke tool handlers concurrently from different conversations (e.g. two conversations running at once).
 private val isoFormat = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US) }
 
 class CalendarTools @Inject constructor(

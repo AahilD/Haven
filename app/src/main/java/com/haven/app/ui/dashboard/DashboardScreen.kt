@@ -1,6 +1,7 @@
 package com.haven.app.ui.dashboard
 
 import android.Manifest
+import com.haven.app.ui.theme.ButtonShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
@@ -58,6 +59,15 @@ import com.haven.app.ui.chat.ChatOverlay
 import com.haven.app.data.model.NewsArticle
 import com.haven.app.ui.news.ArticleWebViewOverlay
 import java.util.Calendar
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.ui.unit.em
+import com.haven.app.ui.theme.CapsTitle
+import com.haven.app.ui.theme.Stripes
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
@@ -122,12 +132,12 @@ fun DashboardScreen(
                             viewModel.setChatOpen(true)
                         }
                     },
-                    containerColor = MaterialTheme.colorScheme.primary
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Icon(
                         imageVector = if (editMode) Icons.Default.Check else Icons.Default.ChatBubble,
                         contentDescription = if (editMode) "Done editing layout" else "Chat with Ghost",
-                        tint = MaterialTheme.colorScheme.onPrimary
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }
@@ -248,36 +258,45 @@ fun DashboardScreen(
 
 @Composable
 private fun DashboardHeader(onProfileClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // No statusBarsPadding here: this is an item inside the Scaffold's content, and the
-            // Scaffold's innerPadding has already inset the system bars. Doing both left a second
-            // status bar's worth of dead space above the greeting.
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = greeting(),
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .clickable { onProfileClick() },
-            contentAlignment = Alignment.Center
+    // No statusBarsPadding here: this is an item inside the Scaffold's content, and the Scaffold's
+    // innerPadding has already inset the system bars. Doing both left a second status bar's worth
+    // of dead space above the greeting.
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) {
+        // The six-colour band that tops the website and StatGarden.
+        Stripes(Modifier.clip(RoundedCornerShape(3.dp)))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = Icons.Default.Person,
-                contentDescription = "Settings",
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(24.dp)
-            )
+            Column {
+                Text(
+                    text = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date()).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                CapsTitle(
+                    text = greeting(),
+                    style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 0.08.em),
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                    .clickable { onProfileClick() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Person,
+                    contentDescription = "Settings",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
     }
 }
@@ -308,18 +327,17 @@ private fun EditModeHeader(onDone: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column {
-            Text(
+            CapsTitle(
                 text = "Edit layout",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 0.08.em),
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "Drag to reorder · drag the handle to resize",
+                text = "Drag to reorder",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        TextButton(onClick = onDone) { Text("Done") }
+        TextButton(shape = ButtonShape, onClick = onDone) { Text("Done") }
     }
 }

@@ -7,5 +7,5 @@
 
       (This file previously held only the unused purple_*/teal_* template colours.)
     -->
-    <color name="haven_window_background">#FFF8F9FB</color>
+    <color name="haven_window_background">#FFD8C7B5</color>
 </resources>

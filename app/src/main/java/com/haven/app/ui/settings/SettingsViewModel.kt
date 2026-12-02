@@ -11,7 +11,6 @@ import com.haven.app.data.local.prefs.HavenPreferences
 import com.haven.app.llm.GhostModelDownloader
 import com.haven.app.llm.GhostModelState
 import com.haven.app.llm.providers.GhostProvider
-import com.haven.app.notification.GhostNotificationController
 import com.haven.app.ui.theme.ThemeChoice
 import com.haven.app.util.GoogleAuthManager
 import com.haven.app.util.KeystoreHelper
@@ -30,7 +29,6 @@ class SettingsViewModel @Inject constructor(
     private val keystore: KeystoreHelper,
     private val newsTopicsDao: NewsTopicsDao,
     private val googleAuthManager: GoogleAuthManager,
-    private val notificationController: GhostNotificationController,
     private val ghostModelDownloader: GhostModelDownloader,
     private val ghostMemoryDao: GhostMemoryDao,
     private val ghostProvider: GhostProvider
@@ -39,7 +37,7 @@ class SettingsViewModel @Inject constructor(
     // ── Appearance ────────────────────────────────────────────────────────────
 
     val theme: StateFlow<ThemeChoice> = prefs.themeFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeChoice.MATERIAL_YOU)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeChoice.SYSTEM)
 
     fun setTheme(choice: ThemeChoice) {
         viewModelScope.launch { prefs.saveTheme(choice) }
@@ -141,15 +139,6 @@ class SettingsViewModel @Inject constructor(
         else keystore.save(keyName, value)
     }
 
-    // ── Quick access (bubble + persistent notification) ─────────────────────────
-
-    val quickAccessEnabled: StateFlow<Boolean> = prefs.quickAccessEnabledFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-
-    fun setQuickAccessEnabled(enabled: Boolean) {
-        viewModelScope.launch { prefs.saveQuickAccessEnabled(enabled) }
-        if (enabled) notificationController.show() else notificationController.dismiss()
-    }
 
     // ── Ghost model download ─────────────────────────────────────────────────────
 

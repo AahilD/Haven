@@ -1,52 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Ghost, matching the theme toggle on aahil's site: an eight-point shell — four long spikes at the
-  cardinals, four shorter ones on the diagonals — around a ringed eye with a diamond iris.
-
-  108x108 is the adaptive-icon viewport. The safe zone is the centre 66dp, so the long spikes stop
-  at radius ~34 from centre (54,54); anything further risks being masked off by the launcher shape.
-  Pure vector, so it stays crisp at every density with no raster assets.
+  Haven's app icon (2026-12-01): a simple mountain ridge outline (one peak with a smaller
+  shoulder) in Obsidian on Warm Sand,
+  the same in light and dark and on the website. Same drawing as the
+  website's Haven card glyph (a 48 grid), scaled 1.2x and centred in the 108dp adaptive-icon
+  viewport. It stays within ~28dp of centre, inside the 33dp safe zone.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- Long spikes: N / E / S / W -->
-    <group android:pivotX="54" android:pivotY="54" android:rotation="0">
-        <path android:fillColor="#FFFFFF" android:pathData="M54,20 L63,38 L54,45 L45,38 Z" />
+    <group android:translateX="25.2" android:translateY="22.8" android:scaleX="1.2" android:scaleY="1.2">
+        <path
+            android:strokeColor="#FF0B0B0C"
+            android:strokeWidth="3"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M4,38 L20,14 L28,25 L32,20 L44,38 Z" />
     </group>
-    <group android:pivotX="54" android:pivotY="54" android:rotation="90">
-        <path android:fillColor="#FFFFFF" android:pathData="M54,20 L63,38 L54,45 L45,38 Z" />
-    </group>
-    <group android:pivotX="54" android:pivotY="54" android:rotation="180">
-        <path android:fillColor="#FFFFFF" android:pathData="M54,20 L63,38 L54,45 L45,38 Z" />
-    </group>
-    <group android:pivotX="54" android:pivotY="54" android:rotation="270">
-        <path android:fillColor="#FFFFFF" android:pathData="M54,20 L63,38 L54,45 L45,38 Z" />
-    </group>
-
-    <!-- Short spikes on the diagonals, giving the eight-point star its filled-out shell -->
-    <group android:pivotX="54" android:pivotY="54" android:rotation="45">
-        <path android:fillColor="#E8E8EA" android:pathData="M54,27 L61,40 L54,46 L47,40 Z" />
-    </group>
-    <group android:pivotX="54" android:pivotY="54" android:rotation="135">
-        <path android:fillColor="#E8E8EA" android:pathData="M54,27 L61,40 L54,46 L47,40 Z" />
-    </group>
-    <group android:pivotX="54" android:pivotY="54" android:rotation="225">
-        <path android:fillColor="#E8E8EA" android:pathData="M54,27 L61,40 L54,46 L47,40 Z" />
-    </group>
-    <group android:pivotX="54" android:pivotY="54" android:rotation="315">
-        <path android:fillColor="#E8E8EA" android:pathData="M54,27 L61,40 L54,46 L47,40 Z" />
-    </group>
-
-    <!-- Eye: outer ring, knocked out with evenOdd so the shell reads through the centre -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M39,54 A15,15 0 1,0 69,54 A15,15 0 1,0 39,54 Z M43.5,54 A10.5,10.5 0 1,1 64.5,54 A10.5,10.5 0 1,1 43.5,54 Z" />
-    <!-- Iris -->
-    <path android:fillColor="#4DA3D9" android:pathData="M54,45.5 L61,54 L54,62.5 L47,54 Z" />
-    <path android:fillColor="#BFE3F5" android:pathData="M54,49 L58,54 L54,59 L50,54 Z" />
 </vector>

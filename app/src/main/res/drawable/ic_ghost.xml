@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Ghost symbol (GhostLLM's mark, shown in Haven only in the chat header). Redrawn 2026-12-01
+  from the original website Ghost: four wing plates around a hexagon core, Porcelain shell,
+  Obsidian outline and core ring, Orange eye. One drawing for every background, no light/dark swap.
+  The outline is a stroked copy of the silhouette underneath the fill, so it only shows on the
+  outer edge. Scaled to 90% so the outline isn't clipped at the tips. Same as the website's
+  images/icons/ghost.svg. Drawn in colour, so show it with Image, not a tinted Icon.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <group android:pivotX="24" android:pivotY="24" android:scaleX="0.9" android:scaleY="0.9">
+        <!-- Outline: the silhouette, stroked -->
+        <path
+            android:fillColor="#FF0B0B0C"
+            android:strokeColor="#FF0B0B0C"
+            android:strokeWidth="3.2"
+            android:strokeLineJoin="round"
+            android:pathData="M24,3 L31,16 L24,20 L17,16 Z M24,45 L17,32 L24,28 L31,32 Z M3,24 L16,17 L20,24 L16,31 Z M45,24 L32,31 L28,24 L32,17 Z M24,14 L31.5,18.5 L31.5,29.5 L24,34 L16.5,29.5 L16.5,18.5 Z" />
+        <!-- Shell: four plates and the hexagon core -->
+        <path
+            android:fillColor="#FFFCFCFC"
+            android:pathData="M24,3 L31,16 L24,20 L17,16 Z M24,45 L17,32 L24,28 L31,32 Z M3,24 L16,17 L20,24 L16,31 Z M45,24 L32,31 L28,24 L32,17 Z M24,14 L31.5,18.5 L31.5,29.5 L24,34 L16.5,29.5 L16.5,18.5 Z" />
+        <!-- Core ring -->
+        <path android:fillColor="#FF0B0B0C" android:pathData="M18.5,24 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0 Z" />
+        <!-- Eye -->
+        <path android:fillColor="#FFF88436" android:pathData="M20.8,24 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0 Z" />
+    </group>
+</vector>

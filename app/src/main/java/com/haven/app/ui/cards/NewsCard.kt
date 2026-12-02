@@ -1,6 +1,7 @@
 package com.haven.app.ui.cards
 
 import androidx.compose.foundation.clickable
+import com.haven.app.ui.theme.CapsTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,11 +97,8 @@ private fun NewsError(message: String, onRetry: () -> Unit) {
 @Composable
 private fun NewsSmall(articles: List<NewsArticle>, onArticleClick: (NewsArticle) -> Unit) {
     Column(modifier = Modifier.padding(16.dp)) {
-        Text(
+        CapsTitle(
             text = "News",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(Modifier.height(8.dp))
         if (articles.isEmpty()) {
@@ -134,11 +132,8 @@ private fun NewsMedium(articles: List<NewsArticle>, onArticleClick: (NewsArticle
     val timeFmt = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
 
     Column(modifier = Modifier.padding(16.dp)) {
-        Text(
+        CapsTitle(
             text = "News",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(Modifier.height(10.dp))
         if (articles.isEmpty()) {
@@ -192,11 +187,8 @@ private fun NewsLarge(articles: List<NewsArticle>, onArticleClick: (NewsArticle)
     val timeFmt = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
 
     Column(modifier = Modifier.padding(16.dp)) {
-        Text(
+        CapsTitle(
             text = "News",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(Modifier.height(10.dp))
         if (articles.isEmpty()) {

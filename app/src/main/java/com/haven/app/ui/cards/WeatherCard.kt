@@ -1,6 +1,8 @@
 package com.haven.app.ui.cards
 
 import androidx.compose.foundation.layout.Arrangement
+import com.haven.app.ui.theme.CapsTitle
+import com.haven.app.ui.theme.CapsTitleStyle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -159,9 +161,9 @@ private fun WeatherLarge(weather: Weather) {
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(Modifier.height(10.dp))
-        Text(
+        CapsTitle(
             text = "5-Day Forecast",
-            style = MaterialTheme.typography.labelSmall,
+            style = CapsTitleStyle.copy(fontSize = 11.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(8.dp))

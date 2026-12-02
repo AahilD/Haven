@@ -1,6 +1,9 @@
 package com.haven.app.ui.cards
 
 import androidx.compose.foundation.background
+import com.haven.app.ui.theme.ButtonShape
+import com.haven.app.ui.theme.Jost
+import com.haven.app.ui.theme.CapsTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -157,10 +160,10 @@ private fun DayEventsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = onAddEvent) { Text("Add event") }
+            TextButton(shape = ButtonShape, onClick = onAddEvent) { Text("Add event") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(shape = ButtonShape, onClick = onDismiss) { Text("Close") }
         },
         title = { Text(dayFmt.format(date)) },
         text = {
@@ -213,11 +216,8 @@ private fun CalendarNotConnected() {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column {
-            Text(
+            CapsTitle(
                 text = "Calendar",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = "Connect Google in Settings",
@@ -255,7 +255,8 @@ private fun CalendarDayView(events: List<CalendarEvent>, onDayClick: (Date) -> U
             Text(
                 text = "${today.get(Calendar.DAY_OF_MONTH)}",
                 fontSize = 36.sp,
-                fontWeight = FontWeight.Bold,
+                fontFamily = Jost,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.primary,
                 lineHeight = 40.sp
             )
@@ -304,11 +305,8 @@ private fun CalendarWeekView(events: List<CalendarEvent>, onDayClick: (Date) -> 
     }
 
     Column(modifier = Modifier.padding(16.dp)) {
-        Text(
-            text = "This Week",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
+        CapsTitle(
+            text = "This Week"
         )
         Spacer(Modifier.height(12.dp))
 
@@ -369,7 +367,7 @@ private fun DayCell(letter: String, dayNum: Int, hasEvents: Boolean, isToday: Bo
                 .size(32.dp)
                 .clip(CircleShape)
                 .background(
-                    if (isToday) MaterialTheme.colorScheme.primary
+                    if (isToday) MaterialTheme.colorScheme.primaryContainer
                     else MaterialTheme.colorScheme.surfaceVariant
                 ),
             contentAlignment = Alignment.Center
@@ -378,7 +376,7 @@ private fun DayCell(letter: String, dayNum: Int, hasEvents: Boolean, isToday: Bo
                 text = "$dayNum",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                color = if (isToday) MaterialTheme.colorScheme.onPrimary
+                color = if (isToday) MaterialTheme.colorScheme.onPrimaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -406,7 +404,7 @@ private fun EventRow(event: CalendarEvent, timeFmt: SimpleDateFormat) {
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
+                .background(MaterialTheme.colorScheme.primaryContainer)
         )
         Text(
             text = event.title,
@@ -540,7 +538,7 @@ private fun CalendarMonthView(
                                         .size(28.dp)
                                         .clip(CircleShape)
                                         .background(
-                                            if (isToday) MaterialTheme.colorScheme.primary
+                                            if (isToday) MaterialTheme.colorScheme.primaryContainer
                                             else MaterialTheme.colorScheme.surface
                                         ),
                                     contentAlignment = Alignment.Center
@@ -549,7 +547,7 @@ private fun CalendarMonthView(
                                         text = "$dayNum",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isToday) MaterialTheme.colorScheme.onPrimary
+                                        color = if (isToday) MaterialTheme.colorScheme.onPrimaryContainer
                                                 else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
@@ -717,7 +715,7 @@ private fun EventEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            TextButton(shape = ButtonShape, 
                 enabled = title.isNotBlank() && !timesInvalid && !endBeforeStart,
                 onClick = {
                     onSave(
@@ -737,11 +735,11 @@ private fun EventEditorDialog(
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
+                    TextButton(shape = ButtonShape, onClick = onDelete) {
                         Text("Delete", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(shape = ButtonShape, onClick = onDismiss) { Text("Cancel") }
             }
         }
     )
