@@ -162,7 +162,7 @@ fun ChatOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    GhostIdentityHeader(subtitle = "Your AI assistant", padded = false)
+                    GhostIdentityHeader(padded = false)
                     Row {
                         IconButton(onClick = { viewModel.newConversation() }) {
                             Icon(
@@ -661,7 +661,7 @@ fun UserBubble(text: String) {
 
 /** Ghost's name badge in the chat header. */
 @Composable
-fun GhostIdentityHeader(subtitle: String, padded: Boolean = true) {
+fun GhostIdentityHeader(padded: Boolean = true) {
     Row(
         modifier = if (padded) Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
                    else Modifier,
@@ -673,17 +673,10 @@ fun GhostIdentityHeader(subtitle: String, padded: Boolean = true) {
             modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.width(8.dp))
-        Column {
-            CapsTitle(
-                text = "Ghost",
-                style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.12.em)
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        CapsTitle(
+            text = "Ghost",
+            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.12.em)
+        )
     }
 }
 
