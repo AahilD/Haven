@@ -43,7 +43,12 @@ Needs Android Studio and a phone on Android 12 or newer (arm64).
    WEATHER_API_KEY=your-openweathermap-key
    STOCKS_API_KEY=your-massive-key
    ```
-2. For calendar and tasks, make a Google Cloud project with the Calendar and Tasks APIs turned on and an Android OAuth client for `com.haven.app` and your debug signing key. Steps are in `Notes/Haven App/API Setup.md`.
+2. For calendar and tasks, make a Google Cloud project, turn on the Calendar API and Tasks API, and add an Android OAuth client for `com.haven.app` with the SHA-1 from `./gradlew signingReport`. Haven asks for these scopes:
+   ```
+   https://www.googleapis.com/auth/calendar.readonly
+   https://www.googleapis.com/auth/calendar.events
+   https://www.googleapis.com/auth/tasks
+   ```
 3. Build and run. Ghost's model downloads from Settings.
 
 Web search (Brave), Gemini and Claude keys go in Settings and are stored encrypted on the phone.
