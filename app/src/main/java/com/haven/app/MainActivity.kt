@@ -26,10 +26,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        DemoMode.start(intent.getBooleanExtra("demo", false), intent.getStringExtra("demo_theme"))
         setContent {
             val theme by settingsViewModel.theme.collectAsStateWithLifecycle()
 
-            HavenTheme(themeChoice = theme) {
+            HavenTheme(themeChoice = DemoMode.theme ?: theme) {
                 val navController = rememberNavController()
                 NavHost(
                     navController = navController,

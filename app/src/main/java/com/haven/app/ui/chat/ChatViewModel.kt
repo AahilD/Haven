@@ -2,6 +2,7 @@ package com.haven.app.ui.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.haven.app.DemoMode
 import com.haven.app.data.local.db.dao.ConversationDao
 import com.haven.app.data.local.db.dao.MessageDao
 import com.haven.app.data.local.db.entity.ConversationEntity
@@ -63,13 +64,21 @@ class ChatViewModel @Inject constructor(
     private val _activeConversationId = MutableStateFlow<Long?>(null)
     val activeConversationId: StateFlow<Long?> = _activeConversationId
 
-    val conversations: StateFlow<List<ConversationEntity>> = conversationDao.getAll()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    // Demo mode hides the real history list.
+    val conversations: StateFlow<List<ConversationEntity>> =
+        if (DemoMode.enabled) MutableStateFlow(emptyList())
+        else conversationDao.getAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private var lastUserText: String? = null
     private var turnJob: Job? = null
 
     init {
+        if (DemoMode.enabled) {
+            _messages.value = listOf(systemMessage()) + DemoMode.conversation()
+        } else startUp()
+    }
+
+    private fun startUp() {
         // Overlaps the model load with the user reading the screen and typing — see warmUp.
         viewModelScope.launch { runCatching { sender.warmUp() } }
 
@@ -124,7 +133,7 @@ class ChatViewModel @Inject constructor(
         if (_isLoading.value) return
         lastUserText = text
         _messages.value = _messages.value + ChatMessage(role = "user", content = text)
-        runTurn(text)
+        if (DemoMode.enabled) runDemoTurn() else runTurn(text)
     }
 
     /** Retries the last failed turn: strips the trailing error bubble(s) and resends the same user text. */
@@ -148,6 +157,24 @@ class ChatViewModel @Inject constructor(
         turnJob = null
         _streamingText.value = null
         _isLoading.value = false
+    }
+
+    /** Demo mode: a short "thinking" pause, then the scripted answer written out at reading pace. */
+    private fun runDemoTurn() {
+        _isLoading.value = true
+        turnJob = viewModelScope.launch {
+            delay(1_500)
+            val reply = DemoMode.scriptedReply
+            var shown = 0
+            while (shown < reply.content.length) {
+                shown = minOf(reply.content.length, shown + 2)
+                _streamingText.value = reply.content.take(shown)
+                delay(REVEAL_FRAME_MS)
+            }
+            _streamingText.value = null
+            _messages.value = _messages.value + reply
+            _isLoading.value = false
+        }
     }
 
     private fun runTurn(userText: String) {

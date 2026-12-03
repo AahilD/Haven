@@ -3,6 +3,7 @@ package com.haven.app.ui.dashboard
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.haven.app.BuildConfig
+import com.haven.app.DemoMode
 import com.haven.app.data.local.RefreshBus
 import com.haven.app.data.local.RefreshTarget
 import com.haven.app.data.local.db.dao.StocksDao
@@ -99,6 +100,7 @@ class DashboardViewModel @Inject constructor(
     val weatherState: StateFlow<WeatherUiState> = _weatherState.asStateFlow()
 
     fun loadWeather() {
+        if (DemoMode.enabled) { _weatherState.value = WeatherUiState.Success(DemoMode.weather()); return }
         viewModelScope.launch {
             _weatherState.value = WeatherUiState.Loading
             val units        = prefs.weatherUnitsFlow.first()
@@ -131,7 +133,7 @@ class DashboardViewModel @Inject constructor(
         // React to Google sign-in/sign-out
         viewModelScope.launch {
             prefs.googleAccountEmailFlow.collect { email ->
-                if (email != null) {
+                if (email != null || DemoMode.enabled) {
                     loadCalendar()
                     loadTasks()
                 } else {
@@ -143,6 +145,7 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun loadNews() {
+        if (DemoMode.enabled) { _newsState.value = NewsUiState.Success(DemoMode.news()); return }
         viewModelScope.launch {
             _newsState.value = NewsUiState.Loading
             newsRepository.getNewsFlow().collect { result ->
@@ -160,6 +163,7 @@ class DashboardViewModel @Inject constructor(
     val calendarState: StateFlow<CalendarUiState> = _calendarState.asStateFlow()
 
     fun loadCalendar() {
+        if (DemoMode.enabled) { _calendarState.value = CalendarUiState.Success(DemoMode.events()); return }
         if (!googleAuthManager.isSignedIn()) {
             _calendarState.value = CalendarUiState.NotConnected
             return
@@ -176,6 +180,7 @@ class DashboardViewModel @Inject constructor(
     }
 
     suspend fun getEventsForMonth(monthOffset: Int): List<CalendarEvent> {
+        if (DemoMode.enabled) return if (monthOffset == 0) DemoMode.events() else emptyList()
         if (!googleAuthManager.isSignedIn()) return emptyList()
         return calendarRepository.getEventsForMonth(monthOffset)
     }
@@ -183,6 +188,7 @@ class DashboardViewModel @Inject constructor(
     // ── Calendar mutations ────────────────────────────────────────────────────
 
     fun addEvent(event: CalendarEvent) {
+        if (DemoMode.enabled) return
         viewModelScope.launch {
             runCatching { calendarRepository.createEvent(event) }
             loadCalendar()
@@ -190,6 +196,7 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun updateEvent(event: CalendarEvent) {
+        if (DemoMode.enabled) return
         viewModelScope.launch {
             runCatching { calendarRepository.updateEvent(event) }
             loadCalendar()
@@ -197,6 +204,7 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun deleteEvent(eventId: String) {
+        if (DemoMode.enabled) return
         viewModelScope.launch {
             runCatching { calendarRepository.deleteEvent(eventId) }
             loadCalendar()
@@ -216,6 +224,11 @@ class DashboardViewModel @Inject constructor(
     val selectedTaskList: StateFlow<String> = _selectedTaskList.asStateFlow()
 
     fun loadTasks() {
+        if (DemoMode.enabled) {
+            _taskLists.value = DemoMode.taskLists
+            _tasksState.value = TasksUiState.Success(DemoMode.tasks(_selectedTaskList.value))
+            return
+        }
         if (!googleAuthManager.isSignedIn()) {
             _tasksState.value = TasksUiState.NotConnected
             return
@@ -243,6 +256,7 @@ class DashboardViewModel @Inject constructor(
 
     /** Optimistically drops the task from the visible list, then reconciles with the server. */
     fun setTaskCompleted(task: Task, completed: Boolean) {
+        if (DemoMode.enabled) return
         viewModelScope.launch {
             runCatching {
                 if (completed) tasksRepository.completeTask(task.id, task.taskListId)
@@ -253,7 +267,7 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun addTask(title: String, notes: String?, due: java.util.Date?) {
-        if (title.isBlank()) return
+        if (title.isBlank() || DemoMode.enabled) return
         viewModelScope.launch {
             runCatching {
                 tasksRepository.createTask(
@@ -272,6 +286,7 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun updateTask(task: Task) {
+        if (DemoMode.enabled) return
         viewModelScope.launch {
             runCatching { tasksRepository.updateTask(task) }
             loadTasks()
@@ -279,6 +294,7 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun deleteTask(task: Task) {
+        if (DemoMode.enabled) return
         viewModelScope.launch {
             runCatching { tasksRepository.deleteTask(task.id, task.taskListId) }
             loadTasks()
@@ -298,6 +314,7 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun loadStocks() {
+        if (DemoMode.enabled) { _stocksState.value = StocksUiState.Success(DemoMode.stocks); return }
         viewModelScope.launch {
             _stocksState.value = StocksUiState.Loading
             try {
